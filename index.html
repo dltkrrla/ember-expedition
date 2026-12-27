@@ -32,6 +32,7 @@ button.go{background:#b8431f;border-color:#ffb27a;color:#fff6e6;font-size:18px;p
 @media(max-width:700px){.pl{padding:3px 6px 5px 44px!important;min-height:44px}.pl canvas{width:34px;height:34px;left:3px;top:3px}.pl b{font-size:13px}.pl b span{display:none}#side button{padding:4px 9px;font-size:14px}#lv{top:calc(62px + var(--sat))}#toast{bottom:auto;top:calc(150px + var(--sat));width:90vw}}
 </style>
 <canvas id="game" aria-label="게임 화면"></canvas>
+<div id="join" hidden style="position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:6;padding:14px 22px;border:3px solid #ffc24a;border-radius:10px;background:rgba(18,10,12,.9);color:#fff3d6;text-align:center;font-size:18px;pointer-events:none"><b style="font-size:24px;display:block;white-space:pre-wrap"></b><span></span></div>
 <div id="play" hidden>
  <div id="hud"><div id="pls" style="display:contents"></div><div id="side"><button id="bBag">내 정보</button><button id="bSnd">소리 전부</button></div></div>
  <div id="lv"><span></span><i><u></u></i></div><div id="boss" hidden><span></span><i><u></u></i></div>
@@ -48,12 +49,12 @@ button.go{background:#b8431f;border-color:#ffb27a;color:#fff6e6;font-size:18px;p
 input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0c0707;border:2px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px;width:150px;user-select:text;-webkit-user-select:text}#inv{background:#0c0707e0}#inv .c{gap:10px;flex-wrap:wrap}#ivQ{width:min(230px,46vh);margin:10px auto;background:#fff;border-radius:8px;overflow:hidden}#ivQ svg{display:block;width:100%;height:auto}#ivL{display:block;width:min(100%,460px);margin:0 auto 12px}#ivC{color:#ffc24a}
 #cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .hero{display:block;text-align:left;padding:0;overflow:hidden;background:#241918e6;border-width:3px;line-height:1.4}.hero canvas{display:block;width:100%;height:clamp(130px,31vh,260px)}.hero span{display:block;padding:8px 12px 10px}.hero h2{font-size:21px}.hero small{display:block;font:400 14px/1.45 "IBM Plex Sans KR",sans-serif;color:var(--dim)}.hero em{display:block;font-style:normal;font-size:14px;color:#ffc24a;min-height:21px;margin-top:2px}.hero.me{border-color:#fff3d6}.hero.tk{opacity:.72}
-.bot{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}.bot p{flex:1 1 300px;font-size:14px;background:#160e0eb3;border-radius:8px;padding:6px 10px}
+.bot{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}.bot p:empty{display:none}.bot p{flex:1 1 300px;font-size:14px;background:#160e0eb3;border-radius:8px;padding:6px 10px}
 @media(max-width:640px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hero canvas{height:min(20vh,170px)}.bot button{flex:1}}
 @media(max-height:460px){.hero canvas{height:30vh}.hero small{display:none}.top{margin-bottom:6px}#lobby h1{font-size:30px}.bot{margin-top:8px}}
 </style>
 <section id="lobby" class="ov"><div><div class="top"><h1>잿불 원정대</h1><div style="display:flex;gap:8px;align-items:center"><claude-share></claude-share><div id="net"></div></div></div><div id="room" hidden><div id="rOut"><button id="rMake">새 방 만들기</button><span>또는</span><input id="rCode" inputmode="numeric" maxlength="5" placeholder="방 번호 5자리" aria-label="방 번호 5자리" autocomplete="off"><button id="rJoin">참가</button></div><div id="rIn" hidden><span>방 번호</span><b id="rNo"></b><button id="rShow">친구 초대</button></div><p id="rMsg" aria-live="polite"></p><small id="ver" style="margin-left:auto;font-size:13px;color:#c3b39b"></small></div><div id="cards"></div>
-<div class="bot"><button id="bReady" class="go" disabled>영웅을 고르세요</button><button id="bDiff" hidden></button><button id="bSave" hidden></button><p id="help"></p></div></div></section>
+<div class="bot"><button id="bReady" class="go" disabled>영웅을 고르세요</button><button id="bDiff" hidden></button><button id="bJoy" hidden></button><button id="bSave" hidden></button><p id="help"></p><p id="padN"></p></div></div></section>
 <style>
 #pick,#bag,#end{background:#0c0707c7}#pick h2,#bag h2,#end h2,#inv h2{font-size:clamp(26px,4.6vw,42px);text-align:center;margin-bottom:4px}.ov .mid{text-align:center;color:var(--dim);margin-bottom:14px}
 #opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:820px;margin:auto}#opts button{padding:20px 14px;background:#e9dcc0;color:#241411;border:4px solid #a7743a;text-align:center;min-height:150px}#opts h3{font-size:22px;margin-bottom:8px}#opts small{font-size:15px;font-weight:400;display:block}#opts b{display:block;color:#8e2421;font-size:14px;margin-top:8px}#opts button.on{border-color:#b8332c;background:#fff6e2}
@@ -64,5 +65,5 @@ input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0
 <section id="bag" class="ov" hidden><div><h2 id="bgT"></h2><div id="bagIn"></div><div class="c"><button id="bClose">닫기</button></div></div></section>
 <section id="inv" class="ov" hidden><div><h2>방 번호 <span id="ivC"></span></h2><p class="mid">친구 패드의 카메라로 찍거나, 링크를 보내세요.</p><div id="ivQ"></div><input id="ivL" readonly aria-label="초대 링크"><div class="c"><button id="ivS" class="go">링크 보내기</button><button id="ivX">닫기</button></div></div></section>
 <section id="end" class="ov" hidden><div><h2 id="edT"></h2><p class="mid" id="edS"></p><div id="endIn"></div></div></section>
-<script src="sim.js?v=12"></script><script src="draw.js?v=12"></script><script src="p2p.js?v=12"></script><script src="net.js?v=12"></script><script src="ui.js?v=12"></script>
+<script src="sim.js?v=13"></script><script src="draw.js?v=13"></script><script src="p2p.js?v=13"></script><script src="net.js?v=13"></script><script src="ui.js?v=13"></script>
 </body></html>

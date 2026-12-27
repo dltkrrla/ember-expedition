@@ -81,7 +81,7 @@ for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { Snd.wake
 // ---------- 입력 ----------
 const keys = new Set(), KEY = { KeyJ: 'a', KeyK: 'j', KeyL: 's', ShiftLeft: 'd', ShiftRight: 'd', Semicolon: 'd', KeyZ: 'a', KeyX: 'j', KeyC: 's', KeyV: 'd' }, DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 let joy = null, joyV = [0, 0], padNote = false;
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.repeat || e.ctrlKey || e.metaKey) { if (DIR[e.code]) e.preventDefault(); return; } if (DIR[e.code]) { keys.add(e.code); nav(me[0], DIR[e.code][0] || DIR[e.code][1]); e.preventDefault(); } if (KEY[e.code]) { press(me[0], KEY[e.code]); touchUI(false); } if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') press(me[0], 'a'); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.repeat || e.ctrlKey || e.metaKey) { if (DIR[e.code]) e.preventDefault(); return; } if (DIR[e.code]) { keys.add(e.code); nav(me[0], DIR[e.code][0] || DIR[e.code][1]); e.preventDefault(); } if (KEY[e.code]) { me[0].hand = 1; press(me[0], KEY[e.code]); touchUI(false); } if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') press(me[0], 'a'); });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function touchUI(v) { UI.touch = v; show($('touch'), v); }
 addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !UI.touch) touchUI(true); }, true); touchUI(UI.coarse);
@@ -89,7 +89,7 @@ const stick = $('stick'), knob = $('knob'), base = $('base');
 const joyMove = e => { if (!joy || e.pointerId !== joy.id) return; let x = (e.clientX - joy.x) / 48, y = (e.clientY - joy.y) / 48; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joyV = [Math.abs(x) < .16 ? 0 : x, Math.abs(y) < .16 ? 0 : y]; knob.style.transform = `translate(${x * 46}px,${y * 46}px)`; };
 stick.addEventListener('pointerdown', e => { if (joy) return; e.preventDefault(); stick.setPointerCapture(e.pointerId); const r = stick.getBoundingClientRect(); base.style.cssText = `left:${clamp(e.clientX - r.left - 64, 4, r.width - 132)}px;top:${clamp(e.clientY - r.top - 64, 4, r.height - 132)}px;bottom:auto`; const b = base.getBoundingClientRect(); joy = { id: e.pointerId, x: b.left + 64, y: b.top + 64 }; joyMove(e); });
 stick.addEventListener('pointermove', joyMove); const joyUp = e => { if (joy?.id !== e.pointerId) return; joy = null; joyV = [0, 0]; knob.style.transform = ''; base.style.cssText = ''; }; stick.addEventListener('pointerup', joyUp); stick.addEventListener('pointercancel', joyUp);
-document.querySelectorAll('#acts button').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('dn'); press(me[0], b.dataset.b); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => b.classList.remove('dn')); });
+document.querySelectorAll('#acts button').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('dn'); me[0].hand = 1; press(me[0], b.dataset.b); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => b.classList.remove('dn')); });
 addEventListener('contextmenu', e => e.preventDefault());
 
 // 로비와 스킬 선택에서는 같은 버튼이 메뉴 조작이 됩니다
@@ -98,7 +98,7 @@ function press(l, b) {
   Snd.wake(); Song.wake(); const p = pOf(l), V = UI.V;
   if (UI.bag) { if (b === 'j') UI.bag = false; return; }
   if (V?.mode === 'level' && p?.pend > 0) { if (b === 'a' || b === 'j') l.pk = [p.pkn, l.sel]; return; }
-  if (inLobby(l)) { if (b === 'a' || b === 'j') { if (l.r < 0) nav(l, 1); else ready(l, true); } else if (b === 'd') ready(l, false); return; }
+  if (inLobby(l)) { if (b === 'a' || b === 'j' || V && V.mode !== 'lobby') { if (l.r < 0) nav(l, 1); else ready(l, true); } else if (b === 'd') ready(l, false); return; }
   l[b]++;
 }
 const taken = (r, l) => UI.V?.P.find(p => p.role === r && p.id !== idOf(l) && !p.away);
@@ -108,11 +108,21 @@ function nav(l, d) {
 }
 function ready(l, v) { if (!artReady()) return; const p = pOf(l); if (v && (!p || p.role !== l.r)) return; l.rd = v ? 1 : 0; }
 const padPrev = {}; let padErr = false;
+// 크롬은 조이콘 왼쪽과 오른쪽을 'Joy-Con L+R' 하나로 합칩니다. 하나씩 옆으로 쥐고 쓰도록 다시 둘로 나눕니다
+let joySplit = true, joyPair = false; try { joySplit = localStorage.getItem('emberJoy') !== '1'; } catch { }
+const OFFB = { pressed: false, value: 0 }, half = (g, off, x, y, map) => ({ index: g.index + off, mapping: 'standard', axes: [x || 0, y || 0], buttons: map.map(i => i < 0 ? OFFB : g.buttons[i] || OFFB) });
+function padList() {
+  const o = []; joyPair = false; for (const g of navigator.getGamepads?.() || []) {
+    if (!g || g.connected === false) continue; if (!/joy-?con.*l\s*\+\s*r/i.test(g.id || '')) { o.push(g); continue; } joyPair = true; if (!joySplit) { o.push(g); continue; }
+    o.push(half(g, 100, g.axes[1], -g.axes[0], [14, 13, 12, 15, 18, 19, 6, -1, 4, 8]), half(g, 200, -g.axes[3], g.axes[2], [1, 3, 0, 2, 20, 21, -1, 7, 5, 9]));
+  } return o;
+}
+$('bJoy').onclick = () => { joySplit = !joySplit; try { localStorage.setItem('emberJoy', joySplit ? '0' : '1'); } catch { } $('bJoy').blur(); };
 function pads(now) {
-  let G = []; try { G = [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { padErr = true; } const used = new Set();
+  let G = []; try { G = padList(); } catch { padErr = true; } const used = new Set();
   for (const g of G) {
     let l = me.find(q => q.pad === g.index); const B = g.buttons.map(b => b.pressed || b.value > .5), pv = padPrev[g.index] || (padPrev[g.index] = { B: [], n: 0 }), hit = i => B[i] && !pv.B[i];
-    if (!l) { if (B.some(Boolean) || Math.abs(g.axes[0]) > .6) { if (me[0].pad < 0) l = me[0]; else if (me.length < 4) { l = newLocal(Math.max(...me.map(q => q.k)) + 1); me.push(l); } if (l) { l.pad = g.index; pv.B = B; if (l.k === 0) touchUI(false); } } if (!l) continue; }
+    if (!l) { if (B.some(Boolean) || Math.abs(g.axes[0]) > .6) { const lost = me.find(q => q.had && q.pad < 0); if (lost) l = lost; else if (me[0].pad < 0 && !(me[0].hand && me[0].rd)) l = me[0]; else if (me.length < 4) { l = newLocal(Math.max(...me.map(q => q.k)) + 1); me.push(l); } if (l) { const nw = !l.had; l.pad = g.index; l.had = 1; pv.B = B; if (nw && l.r < 0) nav(l, 1); if (l.k && nw) { Snd.play('pick', .8); say(`패드 ${me.indexOf(l) + 1} 연결됨`, 1.6); } if (l.k === 0) touchUI(false); } } if (!l) continue; }
     used.add(l); let x = g.axes[0] || 0, z = g.axes[1] || 0; if (g.mapping !== 'standard' && g.axes.length > 9) { const h = g.axes[9]; if (h >= -1 && h <= 1) { const a = Math.round((h + 1) * 3.5) * Math.PI / 4; x = Math.sin(a); z = -Math.cos(a); } }
     if (Math.hypot(x, z) < .25) x = z = 0; if (B[14]) x = -1; if (B[15]) x = 1; if (B[12]) z = -1; if (B[13]) z = 1; l.px = x; l.pz = z;
     const d = Math.abs(x) > .6 ? Math.sign(x) : 0; if (d && d !== pv.d) nav(l, d); pv.d = d;
@@ -126,7 +136,7 @@ function gather() { let x = joyV[0], z = joyV[1]; for (const k of keys) { x += D
 // ---------- 로비 ----------
 $('cards').innerHTML = ROLES.map((r, i) => `<button class="hero" id="h${i}"><canvas></canvas><span><h2>${r.n}</h2><small>${r.d}<br>필살기: ${r.sp}</small><em></em></span></button>`).join('');
 const cards = ROLES.map((_, i) => { const b = $('h' + i); b.onclick = () => { const l = me[0]; if (!l.rd && !taken(i, l)) l.r = i; b.blur(); }; return { b, cv: b.querySelector('canvas'), em: b.querySelector('em') }; });
-$('bReady').onclick = () => { const l = me[0]; ready(l, !l.rd); $('bReady').blur(); };
+$('bReady').onclick = () => { const l = me[0]; if (l.pad < 0) l.hand = 1; ready(l, !l.rd); $('bReady').blur(); };
 $('bSave').onclick = () => { if (Net.host) Sim.useSave = !Sim.useSave; };
 $('bDiff').onclick = () => { if (!Net.host) return; Sim.diff = (Sim.diff + 1) % 3; try { localStorage.setItem('emberDiff', Sim.diff); } catch { } };
 $('bBag').onclick = () => { UI.bag = !UI.bag; }; $('bClose').onclick = () => { UI.bag = false; };
@@ -143,10 +153,16 @@ function lobbyUI(V, now) {
   const l = me[0], b = $('bReady'), ok = m && m.role === l.r && l.r >= 0; b.disabled = !ok || !artReady(); const wait = V?.P.filter(p => !p.rd && !p.away && p.id !== idOf(l)).length || 0;
   txt(b, artErr ? '그림을 불러오지 못했어요' : !artReady() ? `그림 불러오는 중 ${Math.round(artN / FILES.length * 100)}%` : !ok ? (l.r >= 0 ? '자리 확인 중' : '영웅을 고르세요') : l.rd ? (wait ? `${wait}명 기다리는 중, 취소` : '출발합니다') : V.mode === 'lobby' ? '준비 완료' : '전투에 합류');
   show($('bDiff'), !!V && V.mode === 'lobby'); if (V) { txt($('bDiff'), `난이도: ${DIFF[V.diff ?? 1].n}`); $('bDiff').disabled = !Net.host; } show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx / 10 | 0, 0, LAST)].n} ${V.sx % 10 + 1}구간` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
-  txt($('help'), padErr ? '이 화면에서는 게임패드를 쓸 수 없어요. 터치나 키보드로 플레이하세요.' : UI.touch ? !Net.room || Party.web ? '왼쪽을 밀어 이동하고 오른쪽 버튼으로 싸웁니다. 가로로 돌리면 화면이 넓어집니다.' : '친구의 패드에서도 이 페이지를 열면 같은 방에 들어와요. 가로로 돌리면 화면이 넓어집니다.' : '키보드: 방향키 이동, J 공격, K 점프, L 필살기, Shift 구르기. 게임패드: X 공격, A 점프, Y 필살기, B 구르기.');
+  txt($('help'), padErr ? '이 화면에서는 게임패드를 쓸 수 없어요. 터치나 키보드로 플레이하세요.' : UI.touch ? !Net.room || Party.web ? '왼쪽을 밀어 이동하고 오른쪽 버튼으로 싸웁니다. 가로로 돌리면 화면이 넓어집니다.' : '친구의 패드에서도 이 페이지를 열면 같은 방에 들어와요. 가로로 돌리면 화면이 넓어집니다.' : '키보드: 방향키 이동, J 공격, K 점프, L 필살기, Shift 구르기. 게임패드: 왼쪽 버튼 공격, 아래 점프, 위 필살기, 오른쪽 구르기.');
 }
 
 // ---------- 전투 화면 ----------
+// 도중에 붙은 패드 안내, 인식된 패드 수
+function joinUI(lob) {
+  const L = me.filter(l => l.pad >= 0 && inLobby(l) && (l.k || !lob)), full = UI.V?.P.filter(p => p.rd && !p.away).length >= MAXP; show($('join'), !lob && L.length > 0);
+  if (!lob && L.length) { const h = L.map(l => full ? `패드 ${me.indexOf(l) + 1}: 네 자리가 모두 찼어요` : `패드 ${me.indexOf(l) + 1}: ${l.r >= 0 ? ROLES[l.r].n : '영웅 고르기'}`).join('   '); txt($('join').children[0], h); txt($('join').children[1], full ? '' : '스틱 좌우로 영웅을 고르고, 아무 버튼이나 누르면 합류해요'); }
+  show($('bJoy'), joyPair); txt($('bJoy'), joySplit ? '조이콘: 하나씩 쓰기' : '조이콘: 한 쌍으로 쓰기'); let n = 0; try { n = padList().length; } catch { } const u = me.filter(l => l.pad >= 0).length; txt($('padN'), n ? `패드 ${n}개 인식됨, ${u}개 참가${n > u ? '. 참가하지 않은 패드는 버튼을 한 번 누르세요' : ''}` : '');
+}
 let sayT = 0; function say(s, d = 2.2) { txt($('say'), s); $('say').classList.add('on'); sayT = d; }
 function toast(s) { const p = document.createElement('p'); p.textContent = s; $('toast').append(p); while ($('toast').children.length > 3) $('toast').firstChild.remove(); setTimeout(() => p.remove(), 3200); }
 const pls = [0, 1, 2, 3].map(() => { const d = document.createElement('div'); d.className = 'pl'; d.innerHTML = '<canvas width="96" height="96"></canvas><b><em style="font-style:normal"></em><span></span></b><i><u></u></i><i><u></u></i>'; $('pls').append(d); return { d, cv: d.querySelector('canvas'), role: -1, n: d.querySelector('em'), h: d.querySelector('span'), u: d.querySelectorAll('u') }; });
@@ -192,7 +208,7 @@ function frame(now) {
   const lob = V.mode === 'lobby' || inLobby(me[0]); show($('lobby'), lob); show($('play'), !lob);
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#160e0e'; cx.fillRect(0, 0, cv.width, cv.height);
   const ox = UI.short ? (cv.width - VW * sc) / 2 : 0, oy = 0; cx.setTransform(sc, 0, 0, sc, ox, oy); cx.save(); cx.beginPath(); cx.rect(0, 0, VW, H); cx.clip(); if (!artReady()) { cx.restore(); if (lob) lobbyUI(V, now); return; } const vis = V.mode === 'lobby' ? { ...V, cam: now * .012, E: [], P: [], D: [], R: [], Z: [], B: [], stage: 0, fight: 1 } : V; render(cx, vis, H, now / 1000, dt, me.map(idOf)); cx.restore();
-  if (lob) lobbyUI(V, now); if ((hudT -= dt) <= 0) { hudT = .08; if (!lob) hud(V); pickUI(lob ? { mode: '' } : V); bagUI(); endUI(V); }
+  if (lob) lobbyUI(V, now); if ((hudT -= dt) <= 0) { hudT = .08; joinUI(lob); if (!lob) hud(V); pickUI(lob ? { mode: '' } : V); bagUI(); endUI(V); }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const bs = V.mode === 'play' && UI.boss ? V.E.some(e => e.ty === 12) ? 2 : 1 : 0; if (!Song.tick(bs, V.mode === 'play' ? 1 : .55, dt) && !Song.mute) Snd.music(bs > 0);
 }
 const rm = $('room');

@@ -2,10 +2,10 @@
 const VW = 1280, ZMAX = 200, MAXP = 4;
 const LAST = 7;
 const ROLES = [
-  { n: '검사', d: '앞에서 버티며 3연속 베기', sp: '회전 베기', hp: 125, spd: 255, dmg: 17, rng: 160, cd: .4 },
-  { n: '마법사', d: '터지는 마력탄으로 무리를 태움', sp: '운석 낙하', hp: 85, spd: 235, dmg: 17, rng: 620, cd: .56 },
-  { n: '드워프', d: '느리지만 무겁고 단단한 망치', sp: '대지 강타', hp: 165, spd: 215, dmg: 34, rng: 150, cd: .72 },
-  { n: '엘프 궁수', d: '빠른 발로 멀리서 연속 사격', sp: '화살비', hp: 95, spd: 280, dmg: 13, rng: 820, cd: .36 },
+  { n: '검사', d: '앞에서 버티며 3연속 베기', sp: '회전 베기', sp2: '검기 폭풍', hp: 125, spd: 255, dmg: 21, rng: 190, cd: .36 },
+  { n: '마법사', d: '터지는 마력탄으로 무리를 태움', sp: '운석 낙하', sp2: '별의 폭풍', hp: 85, spd: 235, dmg: 15, rng: 620, cd: .56 },
+  { n: '드워프', d: '느리지만 무겁고 단단한 망치', sp: '대지 강타', sp2: '대지 붕괴', hp: 165, spd: 215, dmg: 40, rng: 150, cd: .62 },
+  { n: '엘프 궁수', d: '빠른 발로 멀리서 연속 사격', sp: '화살비', sp2: '화살 소나기', hp: 95, spd: 280, dmg: 11, rng: 820, cd: .42 },
 ];
 const COMMON = [
   ['힘의 룬', '공격력 +15%'], ['강인함', '최대 체력 +25'], ['신속', '이동 +8%, 공격 속도 +10%'],
@@ -205,7 +205,7 @@ const Sim = {
     const S = this.S, s = this.stat(p);
     p.inv = Math.max(0, p.inv - dt); p.rcd -= dt; p.hit = Math.max(0, p.hit - dt); p.cbt -= dt; if (p.bt > 0) p.bt -= dt; else p.buf = 0;
     if (p.st === 5) { p.t = Math.min(1, p.t + dt * 2); p.y = Math.max(0, p.y - 500 * dt); p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); if ((p.resp -= dt) <= 0) { p.st = 0; p.hp = p.mhp * .45; p.inv = 2; this.fx(12, p.x, p.z); } return; }
-    p.mp = Math.min(100, p.mp + s.reg * dt);
+    p.mp = Math.min(100, p.mp + s.reg * dt); p.spw = Math.max(0, (p.spw || 0) - dt);
     const l = Math.hypot(p.inX, p.inZ), k = l > 1 ? 1 / l : 1; let mx = p.inX * k, mz = p.inZ * k;
     if (p.st === 6) { p.x += p.rf * 620 * dt; p.z += mz * 150 * dt; }
     else if (p.st !== 4) {
@@ -217,14 +217,14 @@ const Sim = {
     if (p.st >= 2) {
       const o = p.t; if (p.fz > 0) p.fz -= dt; else p.t += dt / p.T;
       if (p.st === 2 && o < .4 && p.t >= .4) this.strike(p, s);
-      if (p.st === 3 && o < .45 && p.t >= .45) this.special(p, s);
+      if (p.st === 3 && o < .45 && p.t >= .45) { this.special(p, s, p.sl === 2); p.spw = p.sl === 2 ? 0 : 1.2; }
       if (p.t >= 1) { p.st = 0; p.t = 0; }
     }
     if (p.st < 2 && p.buf) {
       const b = p.buf; p.buf = 0;
       if (b === 1) { p.st = 2; p.t = 0; p.T = ROLES[p.role].cd / s.as; p.combo = p.cbt > 0 ? (p.combo + 1) % 3 : 0; p.cbt = p.T + .5; if (Math.abs(p.inX) > .3) p.f = p.inX > 0 ? 1 : -1; }
       if (b === 2 && p.y === 0) { p.vy = 760; p.y = 1; }
-      if (b === 3) { if (p.mp >= 40) { p.mp -= 40; p.st = 3; p.t = 0; p.T = .62; p.inv = Math.max(p.inv, .5); } }
+      if (b === 3) { const two = p.spw > 0 && p.mp >= 60; if (two || p.mp >= 40) { p.mp -= two ? 60 : 40; p.st = 3; p.t = 0; p.T = two ? .8 : .62; p.inv = Math.max(p.inv, .5); p.sl = two ? 2 : 1; p.spw = 0; } }
       if (b === 4 && p.rcd <= 0) { p.st = 6; p.t = 0; p.T = .34; p.rf = Math.abs(p.inX) > .2 ? Math.sign(p.inX) : p.f; p.f = p.rf; p.inv = Math.max(p.inv, .36); p.rcd = .8; }
     }
     p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); p.z = clamp(p.z, 0, ZMAX);
@@ -241,12 +241,12 @@ const Sim = {
       for (let i = 0; i < n; i++) { const a = i - (n - 1) / 2; S.R.push({ id: uid++, k: mage ? 1 : 0, x: p.x + p.f * 90, z: p.z + a * 10, y: p.y + (mage ? 158 : 150), vx: p.f * (mage ? 560 : 860), vz: a * 70, vy: 0, o: p, d: s.dm * (n > 1 ? .8 : 1), n: mage ? 1 : 1 + k[7], l: 1.2, h: [], sp: mage ? 70 * (1 + .35 * k[6]) : 0 }); }
     }
   },
-  special(p, s) {
+  special(p, s, two) { // two: 두 번째 필살기(필살기 직후 다시 누르면 나갑니다)
     const S = this.S, k = p.sk; this.fx(3, p.x, p.z, p.y, p.role);
-    if (p.role === 0) this.area(p.x, p.z, 230, s.dm * 2.6 * (1 + .4 * k[8]), p, .4);
-    if (p.role === 2) this.area(p.x, p.z, 310 * (1 + .15 * k[8]), s.dm * 1.8 * (1 + .3 * k[8]), p, 1.4);
-    if (p.role === 1) { const L = S.E.filter(e => this.hitable(e)); for (let i = 0; i < 4; i++) { const e = L[i % (L.length || 1)]; S.Z.push({ id: uid++, x: e ? e.x + rnd(-30, 30) : p.x + p.f * (180 + i * 90), z: e ? e.z : p.z, r: 120, t: 0, T: .45 + i * .16, d: s.dm * 1.9, mine: p }); } }
-    if (p.role === 3) for (let i = 0; i < 9; i++) S.R.push({ id: uid++, k: 8, x: p.x + p.f * 30, z: p.z, y: 120, vx: p.f * rnd(760, 900), vz: (i - 4) * 48, vy: 0, o: p, d: s.dm * 1.25, n: 3 + k[7], l: 1.1, h: [] });
+    if (p.role === 0) { if (two) { this.area(p.x + p.f * 150, p.z, 270, s.dm * 3.4 * (1 + .4 * k[8]), p, .7); this.area(p.x, p.z, 170, s.dm * 1.6, p, .4); } else this.area(p.x, p.z, 230, s.dm * 2.6 * (1 + .4 * k[8]), p, .4); }
+    if (p.role === 2) { if (two) this.area(p.x, p.z, 470 * (1 + .15 * k[8]), s.dm * 3.2 * (1 + .3 * k[8]), p, 1.9); else this.area(p.x, p.z, 310 * (1 + .15 * k[8]), s.dm * 1.8 * (1 + .3 * k[8]), p, 1.4); }
+    if (p.role === 1) { const L = S.E.filter(e => this.hitable(e)), n = two ? 7 : 4; for (let i = 0; i < n; i++) { const e = L[i % (L.length || 1)]; S.Z.push({ id: uid++, x: e ? e.x + rnd(-30, 30) : p.x + p.f * (180 + i * 90), z: e ? e.z : p.z, r: two ? 150 : 120, t: 0, T: .45 + i * .16, d: s.dm * (two ? 2.2 : 1.5), mine: p }); } }
+    if (p.role === 3) for (let i = 0; i < (two ? 13 : 9); i++) S.R.push({ id: uid++, k: 8, x: p.x + p.f * 30, z: p.z, y: 120, vx: p.f * rnd(760, 900), vz: (i - (two ? 6 : 4)) * (two ? 36 : 48), vy: 0, o: p, d: s.dm * 1.0, n: 3 + k[7], l: 1.1, h: [] });
   },
   hitable(e) { return e.st !== 5 && !(e.st === 9 && FOE[e.ty].boss) && !e.gone; },
   area(x, z, r, d, p, stun) { const s = this.stat(p); for (const b of this.S.B) if (Math.hypot(b.x - x, (b.z - z) * 1.6) < r + 20) this.smash(b, 2, b.x < x ? -1 : 1); for (const e of this.S.E) if (this.hitable(e) && Math.hypot(e.x - x, (e.z - z) * 1.6) < r + FOE[e.ty].r * .6) this.hurtE(e, d, p, s, 1.6, stun, x); },

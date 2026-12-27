@@ -42,11 +42,11 @@ class P2PRoom {
 const loadJs = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.append(s); });
 const Party = {
   web: !window.claude?.use, code: '', state: 'idle', err: '',
-  async go(code) {
+  async go(code, auto) { // auto: 링크나 QR로 온 경우, 방이 없으면 그 번호로 새로 엽니다
     if (this.state === 'busy') return; this.state = 'busy'; this.err = '';
     try {
       if (!window.Peer) await loadJs('vendor/peerjs.min.js'); let r;
-      if (code) { r = new P2PRoom(code); if (!await r.join()) { const seen = r.seen; r.close(); throw { type: seen ? 'blocked' : 'none' }; } }
+      if (code) { r = new P2PRoom(code); let ok = await r.join(); for (let i = 0; !ok && auto && !r.seen && i < 3; i++) { try { await r.open(); ok = true; } catch (e) { if (e.type !== 'unavailable-id') throw e; await new Promise(q => setTimeout(q, 600)); ok = await r.join(); } } if (!ok) { const seen = r.seen; r.close(); throw { type: seen ? 'blocked' : 'none' }; } }
       else for (let i = 0; ; i++) { code = String(10000 + Math.random() * 90000 | 0); r = new P2PRoom(code); try { await r.open(); break; } catch (e) { r.close(); if (e.type !== 'unavailable-id' || i > 4) throw e; } }
       this.room = r; this.code = code; this.state = 'in'; try { history.replaceState(null, '', '?room=' + code); } catch { } Net.attach(r);
     } catch (e) { this.state = 'idle'; this.err = e?.type === 'blocked' ? '방은 찾았는데 기기끼리 연결이 막혔어요. 모두 같은 와이파이에 연결한 뒤 다시 참가해 주세요.' : e?.type === 'none' ? '그 번호의 방을 찾지 못했어요. 번호를 확인하세요.' : '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
@@ -54,3 +54,5 @@ const Party = {
   link() { return location.origin + location.pathname + '?room=' + this.code; },
   async qr(el) { if (!window.qrcode) await loadJs('vendor/qrcode.js'); const q = qrcode(0, 'M'); q.addData(this.link()); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }); },
 };
+// 페이지를 닫으면 방 번호를 바로 비워 다음 사람이 쓸 수 있게 합니다
+addEventListener('pagehide', () => { const r = Party.room; if (r) { r.dead = true; r.peer?.destroy(); } }); addEventListener('pageshow', e => { if (e.persisted && Party.room) location.reload(); });

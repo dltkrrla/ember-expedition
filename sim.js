@@ -62,8 +62,10 @@ function newPlayer(id) {
 function newState() {
   return { mode: 'lobby', stage: 0, enc: 0, wave: 0, queue: [], fight: 0, cam: 0, lv: 1, xp: 0, tm: 0, P: [], E: [], R: [], D: [], Z: [], F: [], fs: 1, time: 0 };
 }
+// 난이도: 체력, 피해, 공격 간격, 물약 회복량, 부활 대기
+const DIFF = [{ n: '보통', hp: 1, dmg: 1, cd: 1, heal: .4, resp: 12 }, { n: '어려움', hp: 1.2, dmg: 1.45, cd: .78, heal: .32, resp: 15 }, { n: '지옥', hp: 1.45, dmg: 2, cd: .62, heal: .25, resp: 20 }];
 const Sim = {
-  S: newState(),
+  diff: 1, S: newState(), get DF() { return DIFF[this.diff] || DIFF[1]; },
   stat(p) {
     const r = ROLES[p.role], s = p.sk, S = this.S;
     let dm = r.dmg * (1 + .06 * (S.lv - 1)) * (1 + .15 * s[0]) * (1 + p.gear[0][1] / 100);
@@ -115,7 +117,7 @@ const Sim = {
   },
   foe(ty, x, z) {
     const el = ty >= 100 ? 1 : 0; ty %= 100; const S = this.S, d = FOE[ty], n = Math.max(1, this.crew().length), k = d.boss ? .2 + .8 * n : .5 + .5 * n;
-    const hp = d.hp * 1.6 * k * (el ? 2.6 : 1) * (1 + .75 * S.stage + .22 * S.stage * S.stage);
+    const hp = d.hp * 1.6 * this.DF.hp * k * (el ? 2.6 : 1) * (1 + .75 * S.stage + .22 * S.stage * S.stage);
     S.E.push({ id: uid++, ty, el, x, z, y: 0, f: -1, st: 9, t: 0, T: d.boss ? 1.4 : .6, hp, mhp: hp, cd: rnd(.4, 1.4), hit: 0, stun: 0, slow: 0, poi: 0, pt: 0, kx: 0, mv: 0, seq: 0, off: rnd(-40, 40) });
   },
   step(dt) {
@@ -175,7 +177,7 @@ const Sim = {
     for (const d of S.D) {
       d.t += dt; if (d.t < .4) continue;
       for (const p of this.live()) if (!d.x0 && Math.abs(p.x - d.x) < 42 && Math.abs(p.z - d.z) < 34) {
-        if (d.k === 4) { if (p.hp >= p.mhp) continue; p.hp = Math.min(p.mhp, p.hp + p.mhp * .4); } else if (d.k === 3) { if (p.mp >= 100) continue; p.mp = 100; }
+        if (d.k === 4) { if (p.hp >= p.mhp) continue; p.hp = Math.min(p.mhp, p.hp + p.mhp * this.DF.heal); } else if (d.k === 3) { if (p.mp >= 100) continue; p.mp = 100; }
         else { if (d.pw <= p.gear[d.k][1]) continue; p.gear[d.k] = [d.r, d.pw]; const m = this.stat(p).mhp; p.hp += Math.max(0, m - p.mhp); p.mhp = m; p.hp = Math.min(p.hp, m); }
         d.x0 = 1; this.fx(5, d.x, d.z, 0, d.k);
       }
@@ -240,8 +242,8 @@ const Sim = {
   },
   hurtP(p, d, from) {
     if (p.inv > 0 || p.st === 5 || p.st === 6) return; const S = this.S;
-    d *= (1.12 + .13 * Math.max(1, this.crew().length)) * rnd(.9, 1.1) * (1 + .5 * S.stage + .06 * S.stage * S.stage) * Math.max(.55, 1 - p.gear[1][1] / 200) * (1 - .015 * Math.min(12, S.lv)); p.hp -= d; p.hit = .12; p.inv = .55; this.fx(4, p.x, p.z, p.y + 110, d);
-    if (p.hp <= 0) { p.hp = 0; p.st = 5; p.t = 0; p.resp = 12; } else if (p.st !== 3) { p.st = 4; p.t = 0; p.T = .24; p.x += (p.x < from ? -1 : 1) * 14; }
+    d *= this.DF.dmg * (1.12 + .13 * Math.max(1, this.crew().length)) * rnd(.9, 1.1) * (1 + .5 * S.stage + .06 * S.stage * S.stage) * Math.max(.55, 1 - p.gear[1][1] / 200) * (1 - .015 * Math.min(12, S.lv)); p.hp -= d; p.hit = .12; p.inv = .55; this.fx(4, p.x, p.z, p.y + 110, d);
+    if (p.hp <= 0) { p.hp = 0; p.st = 5; p.t = 0; p.resp = this.DF.resp; } else if (p.st !== 3) { p.st = 4; p.t = 0; p.T = .24; p.x += (p.x < from ? -1 : 1) * 14; }
   },
   shoot(e, k, x, z, y, vx, vz, d) { this.S.R.push({ id: uid++, k, x, z, y, vx, vz, vy: 0, o: null, d, n: 1, l: 3, h: [] }); },
   zone(x, z, r, T, d, k = 0) { this.S.Z.push({ id: uid++, x, z: clamp(z, 0, ZMAX), r, t: 0, T, d, k, mine: null }); },
@@ -258,7 +260,7 @@ const Sim = {
     if (D.boss) return this.boss(e, D, q, dt, sl);
     e.cd -= dt * sl; const dx = q.x - e.x, dz = q.z - e.z;
     if (e.st === 8) { e.t += dt / D.wind * sl; if (e.t >= 1) { e.st = 2; e.t = 0; e.T = e.ty === 5 || e.ty === 7 ? .4 : .3; this.foeHit(e, D, q); } return; }
-    if (e.st === 2) { if (e.ty === 1) e.x += e.f * 420 * dt; if (e.ty === 5) e.x += e.f * 460 * dt; if (e.ty === 7) { e.x += e.f * 600 * dt; e.y = Math.sin(Math.min(1, e.t) * 3.14) * 46; } e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.y = 0; e.cd = D.cd * rnd(.7, 1.2); } return; }
+    if (e.st === 2) { if (e.ty === 1) e.x += e.f * 420 * dt; if (e.ty === 5) e.x += e.f * 460 * dt; if (e.ty === 7) { e.x += e.f * 600 * dt; e.y = Math.sin(Math.min(1, e.t) * 3.14) * 46; } e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.y = 0; e.cd = D.cd * this.DF.cd * rnd(.7, 1.2); } return; }
     e.f = dx > 0 ? 1 : -1; const far = D.rng > 200, wx = q.x - e.f * (far ? 380 : D.rng * .7), wz = q.z + (e.cd > 0 && !far ? e.off : 0), ax = wx - e.x, az = wz - e.z, l = Math.hypot(ax, az);
     if (e.cd <= 0 && Math.abs(dx) < D.rng && Math.abs(dz) < (e.ty === 4 ? 200 : 30)) { e.st = 8; e.t = 0; return; }
     if (l > 12) { e.x += ax / l * D.spd * sl * dt; e.z += az / l * D.spd * .8 * sl * dt; e.st = 1; } else e.st = 0;
@@ -305,7 +307,7 @@ const Sim = {
         if (e.x < S.cam + 100 || e.x > S.cam + 1180) { e.x = clamp(e.x, S.cam + 100, S.cam + 1180); this.fx(7, e.x, e.z, 60, 80); if (ty === 13 && e.t < .62) { e.f = -e.f; e.hs = {}; e.z = clamp(q.z, 0, ZMAX); } else e.t = 1; }
       }
       if ((ty === 12 || ty === 14) && e.mv === 1) { e.br = (e.br || 0) + dt; if (e.br > .085) { e.br = 0; const ice = ty === 14; this.shoot(e, ice ? 7 : 6, e.x + e.f * (ice ? 150 : 300), e.z, ice ? 130 : 95, e.f * (ice ? 470 : 540), Math.sin(e.t * (ice ? 7 : 9)) * (ice ? 80 : 110), D.dmg * .6); S.R[S.R.length - 1].l = 1.5; } }
-      e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.t = 0; e.cd = D.cd * rnd(.7, 1.2); } return;
+      e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.t = 0; e.cd = D.cd * this.DF.cd * rnd(.7, 1.2); } return;
     }
     e.cd -= dt; e.f = dx > 0 ? 1 : -1; const keep = { 10: 160, 13: 190, 11: 430, 14: 190, 12: 290 }[ty], ed = ty === 12 ? 220 : 110, ax = q.x - e.f * keep - e.x, l = Math.hypot(ax, dz);
     if (l > 16) { e.x += ax / l * D.spd * sl * dt; e.z += dz / l * D.spd * .8 * sl * dt; e.st = 1; } else e.st = 0;

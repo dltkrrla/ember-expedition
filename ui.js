@@ -8,6 +8,7 @@ const txt = (e, s) => { if (e.textContent !== s) e.textContent = s; }, show = (e
 // ---------- 저장: 구간이 바뀔 때마다 모든 기기에 저장해, 다음에 누가 방을 열어도 이어집니다 ----------
 try { const s = JSON.parse(localStorage.getItem('emberSave')); if (s && s.heroes && s.stage * 10 + (s.enc | 0) > 0 && s.stage <= LAST) { s.enc |= 0; Sim.save = s; Sim.useSave = true; } } catch { }
 function saveView(V) { if (V.stage * 10 + V.enc < 1) return; const heroes = { ...(Sim.save?.heroes || {}) }; for (const p of V.P) if (p.role >= 0) heroes[p.role] = { sk: p.sk.slice(), gear: p.gear.map(g => g.slice()) }; Sim.save = { stage: V.stage, enc: V.enc, lv: V.lv, xp: Math.round(V.xp), heroes }; Sim.useSave = true; try { localStorage.setItem('emberSave', JSON.stringify(Sim.save)); } catch { } }
+try { const d = localStorage.getItem('emberDiff'); if (d !== null) Sim.diff = clamp(d | 0, 0, 2); } catch { }
 function clearSave() { Sim.save = null; Sim.useSave = false; try { localStorage.removeItem('emberSave'); } catch { } }
 
 // ---------- 소리 ----------
@@ -72,6 +73,7 @@ $('cards').innerHTML = ROLES.map((r, i) => `<button class="hero" id="h${i}"><can
 const cards = ROLES.map((_, i) => { const b = $('h' + i); b.onclick = () => { const l = me[0]; if (!l.rd && !taken(i, l)) l.r = i; b.blur(); }; return { b, cv: b.querySelector('canvas'), em: b.querySelector('em') }; });
 $('bReady').onclick = () => { const l = me[0]; ready(l, !l.rd); $('bReady').blur(); };
 $('bSave').onclick = () => { if (Net.host) Sim.useSave = !Sim.useSave; };
+$('bDiff').onclick = () => { if (!Net.host) return; Sim.diff = (Sim.diff + 1) % 3; try { localStorage.setItem('emberDiff', Sim.diff); } catch { } };
 $('bBag').onclick = () => { UI.bag = !UI.bag; }; $('bClose').onclick = () => { UI.bag = false; };
 const who = (id, i) => { const l = me.find(q => idOf(q) === id); return l ? (l.k ? `이 기기 패드 ${me.indexOf(l) + 1}` : '나') : `친구 ${i}`; };
 function lobbyUI(V, now) {
@@ -85,7 +87,7 @@ function lobbyUI(V, now) {
   });
   const l = me[0], b = $('bReady'), ok = m && m.role === l.r && l.r >= 0; b.disabled = !ok || !artReady(); const wait = V?.P.filter(p => !p.rd && !p.away && p.id !== idOf(l)).length || 0;
   txt(b, artErr ? '그림을 불러오지 못했어요' : !artReady() ? `그림 불러오는 중 ${Math.round(artN / FILES.length * 100)}%` : !ok ? (l.r >= 0 ? '자리 확인 중' : '영웅을 고르세요') : l.rd ? (wait ? `${wait}명 기다리는 중, 취소` : '출발합니다') : V.mode === 'lobby' ? '준비 완료' : '전투에 합류');
-  show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx / 10 | 0, 0, LAST)].n} ${V.sx % 10 + 1}구간` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
+  show($('bDiff'), !!V && V.mode === 'lobby'); if (V) { txt($('bDiff'), `난이도: ${DIFF[V.diff ?? 1].n}`); $('bDiff').disabled = !Net.host; } show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx / 10 | 0, 0, LAST)].n} ${V.sx % 10 + 1}구간` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
   txt($('help'), padErr ? '이 화면에서는 게임패드를 쓸 수 없어요. 터치나 키보드로 플레이하세요.' : UI.touch ? !Net.room || Party.web ? '왼쪽을 밀어 이동하고 오른쪽 버튼으로 싸웁니다. 가로로 돌리면 화면이 넓어집니다.' : '친구의 패드에서도 이 페이지를 열면 같은 방에 들어와요. 가로로 돌리면 화면이 넓어집니다.' : '키보드: 방향키 이동, J 공격, K 점프, L 필살기, Shift 구르기. 게임패드: X 공격, A 점프, Y 필살기, B 구르기.');
 }
 
@@ -95,7 +97,7 @@ function toast(s) { const p = document.createElement('p'); p.textContent = s; $(
 const pls = [0, 1, 2, 3].map(() => { const d = document.createElement('div'); d.className = 'pl'; d.innerHTML = '<canvas width="96" height="96"></canvas><b><em style="font-style:normal"></em><span></span></b><i><u></u></i><i><u></u></i>'; $('pls').append(d); return { d, cv: d.querySelector('canvas'), role: -1, n: d.querySelector('em'), h: d.querySelector('span'), u: d.querySelectorAll('u') }; });
 function hud(V) {
   const L = V.P.filter(p => p.rd && p.role >= 0); pls.forEach((q, i) => { const p = L[i]; show(q.d, !!p); if (!p) return; const mine = me.some(l => idOf(l) === p.id); q.d.classList.toggle('me', mine); q.d.classList.toggle('off', !!p.away || p.st === 5); txt(q.n, ROLES[p.role].n.split(' ')[0]); if (q.role !== p.role && artReady()) { q.role = p.role; const c = q.cv.getContext('2d', { alpha: false }); c.fillStyle = '#2a1416'; c.fillRect(0, 0, 96, 96); c.drawImage(ART.face, p.role * 96, 0, 96, 96, 0, 0, 96, 96); } txt(q.h, `${Math.ceil(p.hp)}/${Math.round(p.mhp)}`); q.u[0].style.width = clamp(p.hp / p.mhp * 100, 0, 100) + '%'; q.u[1].style.width = clamp(p.mp, 0, 100) + '%'; });
-  txt($('lv').children[0], `레벨 ${V.lv}, ${STAGES[V.stage].n} ${V.enc + 1}/${STAGES[V.stage].w.length}`); $('lv').querySelector('u').style.width = clamp(V.xp / need(V.lv) * 100, 0, 100) + '%';
+  txt($('lv').children[0], `레벨 ${V.lv}, ${DIFF[V.diff ?? 1].n}, ${STAGES[V.stage].n} ${V.enc + 1}/${STAGES[V.stage].w.length}`); $('lv').querySelector('u').style.width = clamp(V.xp / need(V.lv) * 100, 0, 100) + '%';
   const b = V.E.find(e => FOE[e.ty].boss && e.st !== 5); show($('boss'), !!b); if (b) { txt($('boss').children[0], FOE[b.ty].n); $('boss').querySelector('u').style.width = b.hp * 100 + '%'; } UI.boss = !!b; if (b && UI.bn !== b.id) { UI.bn = b.id; say(FOE[b.ty].n, 2.6); }
   const m = pOf(me[0]); if (m?.rd) { const g = JSON.stringify(m.gear); if (UI.gear && UI.gear !== g && UI.gid === m.id + m.role) { const o = JSON.parse(UI.gear); m.gear.forEach((v, i) => { if (v[1] > o[i][1]) toast(`${itemName(m.role, i, v[0])} 장착, ${itemStat(i, v[1])}`); }); } UI.gear = g; UI.gid = m.id + m.role; $('acts').querySelector('.s').style.opacity = m.mp >= 40 ? 1 : .5; }
 }

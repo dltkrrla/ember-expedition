@@ -213,7 +213,7 @@ function endUI(V) {
 
 // ---------- 메인 루프 ----------
 const cv = $('game'), cx = cv.getContext('2d', { alpha: false }); let Q = 1, slow = 0, fast = 0, sdt = 1 / 60, W = 0, H = 0, sc = 1, prev = 0, acc = 0, hudT = 0, pred = null;
-function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2, 1700 / w) * Q; cv.width = Math.round(w * d); cv.height = Math.round(h * d); H = clamp(VW * h / w, 560, 1000); sc = cv.width / VW; UI.tall = VW * h / w > 1000; UI.short = VW * h / w < 560; if (UI.short) sc = cv.height / H; W = VW; SC = sc; LOW = Q < .8; }
+function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2, 1700 / w) * Q; cv.width = Math.round(w * d); cv.height = Math.round(h * d); H = clamp(VW * h / w, 560, 1000); sc = cv.width / VW; UI.tall = VW * h / w > 1000; UI.short = VW * h / w < 560; if (UI.short) sc = cv.height / H; W = VW; SC = sc; LOW = Q < .8; cv.style.filter = LOW ? 'none' : 'blur(.4px) saturate(.9) contrast(.95) brightness(1.04)'; }
 addEventListener('resize', size); size();
 // 프레임이 계속 밀리면 해상도를 한 단계씩 낮춥니다
 function tune(raw) { if (document.hidden || raw > .4 || UI.mode !== 'play') return; if (raw > .0235) slow++; else fast++; if (slow + fast >= 90) { if (slow > 28 && Q > .55) { Q *= .84; size(); } slow = fast = 0; } }

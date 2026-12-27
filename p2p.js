@@ -1,6 +1,6 @@
 // GitHub 같은 일반 웹에서 쓰는 접속: 기기끼리 WebRTC로 직접 연결합니다(PeerJS 신호 서버는 처음 연결할 때만 사용).
 // 방을 연 기기가 중계를 맡고, 그 기기가 나가면 남은 기기 중 하나가 다음 번호로 중계를 이어받습니다.
-const VER = 16; // 올릴 때마다 ver.json과 함께 하나씩 올립니다
+const VER = 17; // 올릴 때마다 ver.json과 함께 하나씩 올립니다
 const P2P_ID = `jaetbul-v${VER}-`, GENS = 5; // 버전이 다른 기기끼리는 같은 방에 섞이지 않습니다
 // 새 버전이 올라왔으면 첫 화면에 있을 때 스스로 새로 엽니다
 async function checkVersion() {

@@ -1,0 +1,147 @@
+// 조작(터치, 게임패드, 키보드), 화면 전환, 소리, 메인 루프
+const $ = i => document.getElementById(i);
+const newLocal = k => ({ k, r: -1, rd: 0, x: 0, z: 0, a: 0, j: 0, s: 0, d: 0, pk: [-1, 0], sel: 1, pad: -1 });
+const UI = { fxSeen: 0, V: null, coarse: matchMedia('(pointer:coarse)').matches, bag: false, gear: '', mode: '' };
+const me = [newLocal(0)], idOf = l => Net.cid + ':' + l.k, pOf = l => UI.V?.P.find(p => p.id === idOf(l));
+const txt = (e, s) => { if (e.textContent !== s) e.textContent = s; }, show = (e, v) => { if (e.hidden === v) e.hidden = !v; };
+
+// ---------- 저장 (방장 기기) ----------
+try { const s = JSON.parse(localStorage.getItem('emberSave')); if (s && s.stage > 0 && s.stage <= LAST && s.heroes) { Sim.save = s; } } catch { }
+Sim.onSave = () => { const S = Sim.S, heroes = { ...(Sim.save?.heroes || {}) }; for (const p of S.P) if (p.role >= 0) heroes[p.role] = { sk: p.sk, gear: p.gear }; Sim.save = { stage: S.stage, lv: S.lv, xp: Math.round(S.xp), heroes }; try { localStorage.setItem('emberSave', JSON.stringify(Sim.save)); } catch { } };
+Sim.onWin = () => { Sim.save = null; Sim.useSave = false; try { localStorage.removeItem('emberSave'); } catch { } };
+
+// ---------- 소리 ----------
+const Snd = {
+  c: null, off: false, step: 0, next: 0,
+  wake() { try { this.c ||= new (window.AudioContext || window.webkitAudioContext)(); if (this.c.state === 'suspended') this.c.resume().catch(() => { }); } catch { } },
+  tone(f0, f1, d, type = 'square', v = .06, at = 0) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g).connect(c.destination); o.start(t); o.stop(t + d); },
+  noise(d, f, v = .1) { const c = this.c; if (!c || this.off || c.state !== 'running') return; if (!this.buf) { this.buf = c.createBuffer(1, c.sampleRate, c.sampleRate); const a = this.buf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.buf; q.type = 'lowpass'; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(80, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(q).connect(g).connect(c.destination); s.start(t, Math.random() * .5, d); },
+  fx(k, a) { if (k < 2) { this.noise(.09, k ? 3200 : 1800, .12); if (k) this.tone(520, 180, .12, 'square', .05); } if (k === 2) { this.noise(a > 1 ? 1.2 : .3, 900, a > 1 ? .4 : .14); this.tone(180, 40, a > 1 ? 1 : .25, 'sawtooth', .07); } if (k === 3) { this.tone(140, 620, .3, 'sawtooth', .07); this.noise(.45, 1500, .2); } if (k === 4) this.tone(220, 90, .18, 'sawtooth', .08); if (k === 5) { this.tone(660, 670, .08, 'triangle', .1); this.tone(990, 1000, .14, 'triangle', .1, .08); } if (k === 6) [392, 523, 659, 784].forEach((f, i) => this.tone(f, f, .3, 'triangle', .1, i * .09)); if (k === 7) this.noise(.35, 700, .22); if (k === 8) this.tone(a === 1 ? 880 : 420, a === 1 ? 300 : 190, .12, 'triangle', .06); if (k === 9) this.noise(.1, 1100, .05); if (k === 11) { this.tone(95, 42, 1.4, 'sawtooth', .16); this.noise(1.2, 500, .2); } if (k === 12) this.tone(440, 880, .3, 'sine', .08); },
+  music(boss) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const bt = boss ? .17 : .27; if (this.next < c.currentTime) this.next = c.currentTime + .05; while (this.next < c.currentTime + .2) { const i = this.step++, at = this.next - c.currentTime, bar = (i >> 4) % 4, root = [110, 87.31, 98, 82.41][bar], m = [1, 1.5, 2, 2.378, 3, 2.378, 2, 1.5][i % 8]; if (i % 16 === 0) this.tone(root / 2, root / 2, bt * 15, 'sawtooth', .022, at); if (i % (boss ? 1 : 2) === 0) this.tone(root * m, root * m, bt * 1.8, 'triangle', .035, at); if (boss && i % 4 === 0) this.tone(90, 38, .16, 'sine', .16, at); this.next += bt; } },
+};
+$('bSnd').onclick = () => { Snd.off = !Snd.off; txt($('bSnd'), Snd.off ? '소리 켬' : '소리 끔'); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => Snd.wake(), { passive: true });
+
+// ---------- 입력 ----------
+const keys = new Set(), KEY = { KeyJ: 'a', KeyK: 'j', KeyL: 's', ShiftLeft: 'd', ShiftRight: 'd', Semicolon: 'd', KeyZ: 'a', KeyX: 'j', KeyC: 's', KeyV: 'd' }, DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+let joy = null, joyV = [0, 0], padNote = false;
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; if (e.repeat || e.ctrlKey || e.metaKey) { if (DIR[e.code]) e.preventDefault(); return; } if (DIR[e.code]) { keys.add(e.code); nav(me[0], DIR[e.code][0] || DIR[e.code][1]); e.preventDefault(); } if (KEY[e.code]) { press(me[0], KEY[e.code]); touchUI(false); } if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') press(me[0], 'a'); });
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+function touchUI(v) { UI.touch = v; show($('touch'), v); }
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !UI.touch) touchUI(true); }, true); touchUI(UI.coarse);
+const stick = $('stick'), knob = $('knob'), base = $('base');
+const joyMove = e => { if (!joy || e.pointerId !== joy.id) return; let x = (e.clientX - joy.x) / 48, y = (e.clientY - joy.y) / 48; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joyV = [Math.abs(x) < .16 ? 0 : x, Math.abs(y) < .16 ? 0 : y]; knob.style.transform = `translate(${x * 46}px,${y * 46}px)`; };
+stick.addEventListener('pointerdown', e => { if (joy) return; e.preventDefault(); stick.setPointerCapture(e.pointerId); const r = stick.getBoundingClientRect(); base.style.cssText = `left:${clamp(e.clientX - r.left - 64, 4, r.width - 132)}px;top:${clamp(e.clientY - r.top - 64, 4, r.height - 132)}px;bottom:auto`; const b = base.getBoundingClientRect(); joy = { id: e.pointerId, x: b.left + 64, y: b.top + 64 }; joyMove(e); });
+stick.addEventListener('pointermove', joyMove); const joyUp = e => { if (joy?.id !== e.pointerId) return; joy = null; joyV = [0, 0]; knob.style.transform = ''; base.style.cssText = ''; }; stick.addEventListener('pointerup', joyUp); stick.addEventListener('pointercancel', joyUp);
+document.querySelectorAll('#acts button').forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('dn'); press(me[0], b.dataset.b); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => b.classList.remove('dn')); });
+addEventListener('contextmenu', e => e.preventDefault());
+
+// 로비와 스킬 선택에서는 같은 버튼이 메뉴 조작이 됩니다
+const inLobby = l => { const p = pOf(l), V = UI.V; return !p || !p.rd || V?.mode === 'lobby'; };
+function press(l, b) {
+  Snd.wake(); const p = pOf(l), V = UI.V;
+  if (UI.bag) { if (b === 'j') UI.bag = false; return; }
+  if (V?.mode === 'level' && p?.pend > 0) { if (b === 'a' || b === 'j') l.pk = [p.pkn, l.sel]; return; }
+  if (inLobby(l)) { if (b === 'a' || b === 'j') { if (l.r < 0) nav(l, 1); else ready(l, true); } else if (b === 'd') ready(l, false); return; }
+  l[b]++;
+}
+const taken = (r, l) => UI.V?.P.find(p => p.role === r && p.id !== idOf(l) && !p.away);
+function nav(l, d) {
+  const V = UI.V, p = pOf(l); if (V?.mode === 'level' && p?.pend > 0) { l.sel = clamp(l.sel + d, 0, p.ch.length - 1); return; }
+  if (inLobby(l) && !l.rd) { let r = l.r < 0 ? (d > 0 ? -1 : 4) : l.r; for (let i = 0; i < 4; i++) { r = (r + d + 4) % 4; if (!taken(r, l)) { l.r = r; return; } } }
+}
+function ready(l, v) { if (!artReady()) return; const p = pOf(l); if (v && (!p || p.role !== l.r)) return; l.rd = v ? 1 : 0; }
+const padPrev = {}; let padErr = false;
+function pads(now) {
+  let G = []; try { G = [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { padErr = true; } const used = new Set();
+  for (const g of G) {
+    let l = me.find(q => q.pad === g.index); const B = g.buttons.map(b => b.pressed || b.value > .5), pv = padPrev[g.index] || (padPrev[g.index] = { B: [], n: 0 }), hit = i => B[i] && !pv.B[i];
+    if (!l) { if (B.some(Boolean) || Math.abs(g.axes[0]) > .6) { if (me[0].pad < 0) l = me[0]; else if (me.length < 4) { l = newLocal(Math.max(...me.map(q => q.k)) + 1); me.push(l); } if (l) { l.pad = g.index; pv.B = B; if (l.k === 0) touchUI(false); } } if (!l) continue; }
+    used.add(l); let x = g.axes[0] || 0, z = g.axes[1] || 0; if (g.mapping !== 'standard' && g.axes.length > 9) { const h = g.axes[9]; if (h >= -1 && h <= 1) { const a = Math.round((h + 1) * 3.5) * Math.PI / 4; x = Math.sin(a); z = -Math.cos(a); } }
+    if (Math.hypot(x, z) < .25) x = z = 0; if (B[14]) x = -1; if (B[15]) x = 1; if (B[12]) z = -1; if (B[13]) z = 1; l.px = x; l.pz = z;
+    const d = Math.abs(x) > .6 ? Math.sign(x) : 0; if (d && d !== pv.d) nav(l, d); pv.d = d;
+    if (hit(2) || hit(5)) press(l, 'a'); if (hit(0)) press(l, 'j'); if (hit(3) || hit(7)) press(l, 's'); if (hit(1) || hit(4) || hit(6)) press(l, 'd'); if (hit(9) && l.k === 0 && !inLobby(l)) UI.bag = !UI.bag; pv.B = B;
+  }
+  for (const l of me) if (l.pad >= 0 && !used.has(l)) { l.px = l.pz = 0; if (!G.some(g => g.index === l.pad)) l.pad = -1; }
+  for (let i = me.length; --i > 0;) if (me[i].pad < 0 && inLobby(me[i])) me.splice(i, 1);
+}
+function gather() { let x = joyV[0], z = joyV[1]; for (const k of keys) { x += DIR[k][0]; z += DIR[k][1]; } for (const l of me) { l.x = clamp((l.px || 0) + (l.k === 0 ? x : 0), -1, 1); l.z = clamp((l.pz || 0) + (l.k === 0 ? z : 0), -1, 1); if (UI.bag && l.k === 0) l.x = l.z = 0; } }
+
+// ---------- 로비 ----------
+$('cards').innerHTML = ROLES.map((r, i) => `<button class="hero" id="h${i}"><canvas></canvas><span><h2>${r.n}</h2><small>${r.d}<br>필살기: ${r.sp}</small><em></em></span></button>`).join('');
+const cards = ROLES.map((_, i) => { const b = $('h' + i); b.onclick = () => { const l = me[0]; if (!l.rd && !taken(i, l)) l.r = i; b.blur(); }; return { b, cv: b.querySelector('canvas'), em: b.querySelector('em') }; });
+$('bReady').onclick = () => { const l = me[0]; ready(l, !l.rd); $('bReady').blur(); };
+$('bSave').onclick = () => { if (Net.host) Sim.useSave = !Sim.useSave; };
+$('bBag').onclick = () => { UI.bag = !UI.bag; }; $('bClose').onclick = () => { UI.bag = false; };
+const who = (id, i) => { const l = me.find(q => idOf(q) === id); return l ? (l.k ? `이 기기 패드 ${me.indexOf(l) + 1}` : '나') : `친구 ${i}`; };
+function lobbyUI(V, now) {
+  partyUI();
+  const m = pOf(me[0]), full = V && !m && V.P.length >= MAXP; txt($('net'), full ? '네 자리가 모두 찼어요' : Net.room || Net.status !== '혼자 하기' ? `${Net.status}, ${Net.peerCount}대 연결` : '이 기기에서만 플레이 중');
+  cards.forEach((q, i) => {
+    const p = V?.P.find(o => o.role === i && !o.away), mine = p && p.id === idOf(me[0]); q.b.classList.toggle('me', !!mine || me[0].r === i); q.b.classList.toggle('tk', !!p && !mine); txt(q.em, p ? `${who(p.id, V.P.filter(o => !me.some(l => idOf(l) === o.id)).indexOf(p) + 1)}${p.rd ? ', 준비 완료' : ''}` : '');
+    const c = q.cv.getContext('2d'), w = q.cv.clientWidth, h = q.cv.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (q.cv.width !== Math.round(w * d)) q.cv.width = Math.round(w * d); if (q.cv.height !== Math.round(h * d)) q.cv.height = Math.round(h * d);
+    if (!artReady()) return; c.setTransform(d, 0, 0, d, 0, 0); const bz = h / 620; c.drawImage(ART.street, [60, 1250, 640, 1560][i], 230, Math.min(480, w / bz), 582, 0, 0, w, h * .92); c.drawImage(ART.floor, 200 + i * 300, 0, 500, 200, 0, h * .86, w, h * .14); const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(18,8,12,.72)'); g.addColorStop(1, 'rgba(18,8,12,.35)'); c.fillStyle = g; c.fillRect(0, 0, w, h); glow(c, w / 2, h * .5, h * .7, HERO[i], p ? .55 : .3);
+    const act = p ? now / 1000 * (p.rd ? .9 : .55) % 1.6 : 9, sz = Math.min(h / (i === 1 ? 250 : 238), w / 270); shade(c, w / 2, h - 10, 56 * sz); unit(c, 'h' + i, w / 2 - (i === 2 ? 14 : 0) * sz, h - 10, 1, act < 1 ? 2 : 0, act < 1 ? act : 0, now / 1000 + i, { scale: sz });
+  });
+  const l = me[0], b = $('bReady'), ok = m && m.role === l.r && l.r >= 0; b.disabled = !ok || !artReady(); const wait = V?.P.filter(p => !p.rd && !p.away && p.id !== idOf(l)).length || 0;
+  txt(b, artErr ? '그림을 불러오지 못했어요' : !artReady() ? `그림 불러오는 중 ${Math.round(artN / FILES.length * 100)}%` : !ok ? (l.r >= 0 ? '자리 확인 중' : '영웅을 고르세요') : l.rd ? (wait ? `${wait}명 기다리는 중, 취소` : '출발합니다') : V.mode === 'lobby' ? '준비 완료' : '전투에 합류');
+  show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx, 0, 2)].n}` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
+  txt($('help'), padErr ? '이 화면에서는 게임패드를 쓸 수 없어요. 터치나 키보드로 플레이하세요.' : UI.touch ? !Net.room || Party.web ? '왼쪽을 밀어 이동하고 오른쪽 버튼으로 싸웁니다. 가로로 돌리면 화면이 넓어집니다.' : '친구의 패드에서도 이 페이지를 열면 같은 방에 들어와요. 가로로 돌리면 화면이 넓어집니다.' : '키보드: 방향키 이동, J 공격, K 점프, L 필살기, Shift 구르기. 게임패드: X 공격, A 점프, Y 필살기, B 구르기.');
+}
+
+// ---------- 전투 화면 ----------
+let sayT = 0; function say(s, d = 2.2) { txt($('say'), s); $('say').classList.add('on'); sayT = d; }
+function toast(s) { const p = document.createElement('p'); p.textContent = s; $('toast').append(p); while ($('toast').children.length > 3) $('toast').firstChild.remove(); setTimeout(() => p.remove(), 3200); }
+const pls = [0, 1, 2, 3].map(() => { const d = document.createElement('div'); d.className = 'pl'; d.innerHTML = '<canvas width="96" height="96"></canvas><b><em style="font-style:normal"></em><span></span></b><i><u></u></i><i><u></u></i>'; $('pls').append(d); return { d, cv: d.querySelector('canvas'), role: -1, n: d.querySelector('em'), h: d.querySelector('span'), u: d.querySelectorAll('u') }; });
+function hud(V) {
+  const L = V.P.filter(p => p.rd && p.role >= 0); pls.forEach((q, i) => { const p = L[i]; show(q.d, !!p); if (!p) return; const mine = me.some(l => idOf(l) === p.id); q.d.classList.toggle('me', mine); q.d.classList.toggle('off', !!p.away || p.st === 5); txt(q.n, ROLES[p.role].n.split(' ')[0]); if (q.role !== p.role && artReady()) { q.role = p.role; const c = q.cv.getContext('2d', { alpha: false }); c.fillStyle = '#2a1416'; c.fillRect(0, 0, 96, 96); c.drawImage(ART.face, p.role * 96, 0, 96, 96, 0, 0, 96, 96); } txt(q.h, `${Math.ceil(p.hp)}/${Math.round(p.mhp)}`); q.u[0].style.width = clamp(p.hp / p.mhp * 100, 0, 100) + '%'; q.u[1].style.width = clamp(p.mp, 0, 100) + '%'; });
+  txt($('lv').children[0], `레벨 ${V.lv}, ${STAGES[V.stage].n} ${Math.min(V.enc + 1, 5)}/5`); $('lv').querySelector('u').style.width = clamp(V.xp / need(V.lv) * 100, 0, 100) + '%';
+  const b = V.E.find(e => FOE[e.ty].boss && e.st !== 5); show($('boss'), !!b); if (b) { txt($('boss').children[0], FOE[b.ty].n); $('boss').querySelector('u').style.width = b.hp * 100 + '%'; } UI.boss = !!b;
+  const m = pOf(me[0]); if (m?.rd) { const g = JSON.stringify(m.gear); if (UI.gear && UI.gear !== g && UI.gid === m.id + m.role) { const o = JSON.parse(UI.gear); m.gear.forEach((v, i) => { if (v[1] > o[i][1]) toast(`${itemName(m.role, i, v[0])} 장착, ${itemStat(i, v[1])}`); }); } UI.gear = g; UI.gid = m.id + m.role; $('acts').querySelector('.s').style.opacity = m.mp >= 40 ? 1 : .5; }
+}
+let optKey = '';
+function pickUI(V) {
+  const l = V.mode === 'level' && me.find(q => pOf(q)?.pend > 0 && pOf(q).rd), wait = V.mode === 'level' && !l; show($('pick'), !!l || wait);
+  if (wait) { txt($('pkT'), '레벨 업'); txt($('pkS'), `동료가 스킬을 고르는 중이에요. ${Math.max(0, Math.ceil(V.tm))}초`); if (optKey !== 'w') { optKey = 'w'; $('opts').textContent = ''; } return; } if (!l) { optKey = ''; return; }
+  const p = pOf(l); txt($('pkT'), `레벨 ${V.lv - p.pend + 1}, ${ROLES[p.role].n}${me.length > 1 ? ` (패드 ${me.indexOf(l) + 1})` : ''}`); txt($('pkS'), `스킬 하나를 고르세요. ${Math.max(0, Math.ceil(V.tm))}초`);
+  const k = p.id + p.pkn; if (k !== optKey) { optKey = k; l.sel = Math.min(1, p.ch.length - 1); $('opts').innerHTML = p.ch.map(s => { const [n, d] = skillInfo(p.role, s); return `<button><h3>${n}</h3><small>${d}</small><b>${p.sk[s] ? `${p.sk[s]}단계에서 ${p.sk[s] + 1}단계로` : '새 스킬'}</b></button>`; }).join(''); [...$('opts').children].forEach((b, i) => b.onclick = () => { l.pk = [p.pkn, i]; l.sel = i; }); }
+  [...$('opts').children].forEach((b, i) => { b.classList.toggle('on', i === l.sel); b.disabled = l.pk[0] === p.pkn; });
+}
+function bagUI() { const p = pOf(me[0]); show($('bag'), UI.bag && !!p?.rd); if (!UI.bag || !p?.rd) return; txt($('bgT'), ROLES[p.role].n); const row = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`; const h = p.gear.map((g, i) => row(['무기', '갑옷', '부적'][i], g[1] ? `${itemName(p.role, i, g[0])}, ${itemStat(i, g[1])}` : '아직 없음')).join('') + p.sk.map((v, i) => v ? row(`${skillInfo(p.role, i)[0]} ${v}단계`, skillInfo(p.role, i)[1]) : '').join(''); if (h !== UI.bh) { UI.bh = h; $('bagIn').innerHTML = h; } }
+function endUI(V) {
+  const v = V.mode === 'clear' || V.mode === 'win'; show($('end'), v); if (!v) return; txt($('edT'), V.mode === 'win' ? '도살자를 쓰러뜨렸다' : `${STAGES[V.stage].n} 돌파`); txt($('edS'), V.mode === 'win' ? `1스테이지 완료, 레벨 ${V.lv}. ${Math.ceil(V.tm)}초 뒤 처음 화면으로` : `${Math.ceil(V.tm)}초 뒤 ${STAGES[Math.min(2, V.stage + 1)].n}(으)로 이동`);
+  const h = V.P.filter(p => p.rd && p.role >= 0).map(p => `<div><b>${ROLES[p.role].n}</b><span>처치 ${Math.round(p.kills)}, 피해 ${Math.round(p.dmg).toLocaleString('ko-KR')}</span></div>`).join(''); if (h !== UI.eh) { UI.eh = h; $('endIn').innerHTML = h; }
+}
+
+// ---------- 메인 루프 ----------
+const cv = $('game'), cx = cv.getContext('2d', { alpha: false }); let Q = 1, slow = 0, fast = 0, sdt = 1 / 60, W = 0, H = 0, sc = 1, prev = 0, acc = 0, hudT = 0, pred = null;
+function size() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2, 1700 / w) * Q; cv.width = Math.round(w * d); cv.height = Math.round(h * d); H = clamp(VW * h / w, 560, 1000); sc = cv.width / VW; UI.tall = VW * h / w > 1000; UI.short = VW * h / w < 560; if (UI.short) sc = cv.height / H; W = VW; SC = sc; }
+addEventListener('resize', size); size();
+// 프레임이 계속 밀리면 해상도를 한 단계씩 낮춥니다
+function tune(raw) { if (document.hidden || raw > .4 || UI.mode !== 'play') return; if (raw > .0235) slow++; else fast++; if (slow + fast >= 90) { if (slow > 28 && Q > .55) { Q *= .84; size(); } slow = fast = 0; } }
+function predict(V, dt) { // 내 영웅은 신호를 기다리지 않고 바로 움직입니다
+  const p = pOf(me[0]); if (Net.host || !p?.rd || V.mode !== 'play' || p.st > 2) { pred = null; return; } if (!pred || Math.hypot(pred.x - p.x, pred.z - p.z) > 150) pred = { x: p.x, z: p.z };
+  const l = me[0], n = Math.max(1, Math.hypot(l.x, l.z)), v = ROLES[p.role].spd * (1 + .08 * p.sk[2]) * (p.st === 2 ? .3 : 1); pred.x += l.x / n * v * dt; pred.z += l.z / n * v * .72 * dt; const k = 1 - Math.exp(-dt * (l.x || l.z ? 2.2 : 9)); pred.x += (p.x - pred.x) * k; pred.z += (p.z - pred.z) * k;
+  pred.x = clamp(pred.x, V.cam + 40, V.cam + VW - 40); pred.z = clamp(pred.z, 0, ZMAX); p.x = pred.x; p.z = pred.z; if (p.st < 2) { const mv = Math.hypot(l.x, l.z) > .15; p.st = mv ? 1 : 0; if (Math.abs(l.x) > .15) p.f = l.x > 0 ? 1 : -1; }
+}
+function frame(now) {
+  requestAnimationFrame(frame); const raw = (now - prev) / 1000 || 0; prev = now; sdt += (clamp(raw, .004, .05) - sdt) * .15; const dt = raw > .05 ? Math.min(.1, raw) : Math.abs(raw - sdt) < .006 ? sdt : raw; tune(raw); pads(now); gather(); Net.tick(me, now);
+  if (Net.host) for (let r = dt; r > .0005; r -= 1 / 30) Sim.step(Math.min(r, 1 / 30));
+  const V = UI.V = Net.view(now); if (!V) { lobbyUI(null, now); return; }
+  // 새 판이 시작되면 준비 상태를 되돌림
+  if (V.mode !== UI.mode) { if (V.mode === 'lobby' && UI.mode === 'win') for (const l of me) l.rd = 0; if (V.mode === 'over') say('모두 쓰러졌다\n다시 일어난다', 3.5); UI.mode = V.mode; }
+  const key = V.mode === 'play' ? V.stage + '/' + V.enc + '/' + !!V.fight : UI.ek; if (key !== UI.ek) { if (V.enc === 0 && !V.fight) say(STAGES[V.stage].n); else if (V.fight && V.enc === 4) say('마지막 관문'); else if (!V.fight) say('앞으로 전진', 1.6); UI.ek = key; }
+  predict(V, dt); for (const f of V.F) if (f[0] > UI.fxSeen) { effect(f); Snd.fx(f[1], f[5]); UI.fxSeen = f[0]; } if (V.F.length && V.F[V.F.length - 1][0] < UI.fxSeen - 60) UI.fxSeen = 0;
+  const lob = V.mode === 'lobby' || inLobby(me[0]); show($('lobby'), lob); show($('play'), !lob);
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#160e0e'; cx.fillRect(0, 0, cv.width, cv.height);
+  const ox = UI.short ? (cv.width - VW * sc) / 2 : 0, oy = 0; cx.setTransform(sc, 0, 0, sc, ox, oy); cx.save(); cx.beginPath(); cx.rect(0, 0, VW, H); cx.clip(); if (!artReady()) { cx.restore(); if (lob) lobbyUI(V, now); return; } const vis = V.mode === 'lobby' ? { ...V, cam: now * .012, E: [], P: [], D: [], R: [], Z: [], stage: 0, fight: 1 } : V; render(cx, vis, H, now / 1000, dt, me.map(idOf)); cx.restore();
+  if (lob) lobbyUI(V, now); if ((hudT -= dt) <= 0) { hudT = .08; if (!lob) hud(V); pickUI(lob ? { mode: '' } : V); bagUI(); endUI(V); }
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); Snd.music(UI.boss && V.mode === 'play');
+}
+const rm = $('room');
+$('rMake').onclick = () => Party.go(''); $('rJoin').onclick = () => { const v = $('rCode').value.replace(/\D/g, ''); if (v.length === 5) Party.go(v); else Party.err = '방 번호 5자리를 넣어 주세요.'; };
+$('rCode').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('rJoin').click(); });
+$('rShow').onclick = () => { show($('inv'), true); txt($('ivC'), Party.code); $('ivL').value = Party.link(); Party.qr($('ivQ')).catch(() => { }); }; $('ivX').onclick = () => show($('inv'), false);
+$('ivS').onclick = async () => { try { if (navigator.share) await navigator.share({ title: '잿불 원정대', url: Party.link() }); else { await navigator.clipboard.writeText(Party.link()); txt($('ivS'), '복사했어요'); } } catch { $('ivL').select(); } };
+function partyUI() { show(rm, Party.web); if (!Party.web) return; const s = Party.state; show($('rOut'), s !== 'in'); show($('rIn'), s === 'in'); $('rMake').disabled = $('rJoin').disabled = s === 'busy'; txt($('rMsg'), s === 'busy' ? '연결하는 중이에요' : Party.err); txt($('rNo'), Party.code); }
+$('say').style.whiteSpace = 'pre-line'; Net.init(); { const q = new URLSearchParams(location.search).get('room'); if (Party.web && /^\d{5}$/.test(q || '')) Party.go(q); } requestAnimationFrame(frame);

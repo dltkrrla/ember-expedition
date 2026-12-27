@@ -148,7 +148,13 @@ function dropArt(c, d, x, y, w, role) {
   const b = Math.sin(w * 4 + d.id) * 4 - 8, u = Math.min(1, d.t * 3), i = d.k === 0 ? Math.max(0, role) : d.k === 1 ? 4 : d.k === 2 ? 5 : d.k === 3 ? 7 : 6; shade(c, x, y, 24); if (d.k < 3) { glow(c, x, y - 34, 46 + d.r * 16, RC[d.r], .75); if (d.r > 1) { const g = c.createLinearGradient(0, y - 230, 0, y); g.addColorStop(0, 'transparent'); g.addColorStop(1, RC[d.r]); c.globalAlpha = .4; c.fillStyle = g; c.fillRect(x - 5, y - 230, 10, 224); c.globalAlpha = 1; } } else glow(c, x, y - 28, 40, d.k === 4 ? '#ff4a35' : '#4aa8ff', .5);
   sprite(c, 'it', i, x, y - 4 + b - Math.sin(u * 3.14) * 60, 1, d.k > 2 ? .95 : 1.1);
 }
-function shade(c, x, y, r) { c.fillStyle = 'rgba(6,2,5,.5)'; c.beginPath(); c.ellipse(x, y + 1, r, r * .27, 0, 0, TAU); c.fill(); }
+// 발밑 접촉 그림자: 가운데는 진하고 가장자리로 갈수록 번지게 해서 바닥에 붙어 있는 느낌을 줍니다
+function shade(c, x, y, r) {
+  if (LOW) { c.fillStyle = 'rgba(6,2,5,.5)'; c.beginPath(); c.ellipse(x, y + 1, r, r * .27, 0, 0, TAU); c.fill(); return; }
+  c.save(); c.translate(x, y + 1); c.scale(1, .27); const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, 'rgba(6,2,5,.78)'); g.addColorStop(.45, 'rgba(6,2,5,.6)'); g.addColorStop(.8, 'rgba(6,2,5,.22)'); g.addColorStop(1, 'rgba(6,2,5,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.restore();
+}
 const parts = [], nums = [], rings = [], booms = [], wreck = [], cuts = [], feet = {}; let shake = 0, punch = 0, flash = null;
 function burst(x, z, y, n, col, sp = 200, g = 500, r = 5) { for (let i = 0; i < n && parts.length < 200; i++) { const a = Math.random() * TAU, v = sp * (.3 + Math.random() * .7); parts.push({ x, z, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v + sp * .4, g, l: .35 + Math.random() * .45, t: 0, c: col, r: r * (.5 + Math.random()) }); } }
 const boom = (i, x, z, y, s, l, o = {}) => { if (booms.length < 40) booms.push({ i, x, z, y, s, l, t: 0, rot: 0, ...o }); };

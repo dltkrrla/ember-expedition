@@ -243,3 +243,10 @@ $('rShow').onclick = () => { show($('inv'), true); txt($('ivC'), Party.code); $(
 $('ivS').onclick = async () => { try { if (navigator.share) await navigator.share({ title: '잿불 원정대', url: Party.link() }); else { await navigator.clipboard.writeText(Party.link()); txt($('ivS'), '복사했어요'); } } catch { $('ivL').select(); } };
 function partyUI() { show(rm, Party.web); if (!Party.web) return; const s = Party.state; show($('rOut'), s !== 'in'); show($('rIn'), s === 'in'); $('rMake').disabled = $('rJoin').disabled = s === 'busy'; txt($('rMsg'), s === 'busy' ? '연결하는 중이에요' : Party.err); txt($('rNo'), Party.code); txt($('ver'), `버전 ${VER}, 스테이지 ${STAGES.length}개`); }
 $('say').style.whiteSpace = 'pre-line'; Net.init(); { const q = new URLSearchParams(location.search).get('room'); if (Party.web && /^\d{5}$/.test(q || '')) Party.go(q, true); } requestAnimationFrame(frame);
+
+// 전체 화면: 브라우저가 지원할 때만 보입니다(아이폰 사파리는 지원하지 않습니다)
+if (document.documentElement.requestFullscreen) {
+  const fb = $('bFull'), setFull = () => { txt(fb, document.fullscreenElement ? '창 모드' : '전체 화면'); };
+  fb.onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen().catch(() => { }); };
+  document.addEventListener('fullscreenchange', setFull); setFull();
+} else document.querySelectorAll('#bFull').forEach(b => b.hidden = true);

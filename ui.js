@@ -5,10 +5,10 @@ const UI = { fxSeen: 0, V: null, coarse: matchMedia('(pointer:coarse)').matches,
 const me = [newLocal(0)], idOf = l => Net.cid + ':' + l.k, pOf = l => UI.V?.P.find(p => p.id === idOf(l));
 const txt = (e, s) => { if (e.textContent !== s) e.textContent = s; }, show = (e, v) => { if (e.hidden === v) e.hidden = !v; };
 
-// ---------- 저장 (방장 기기) ----------
-try { const s = JSON.parse(localStorage.getItem('emberSave')); if (s && s.stage > 0 && s.stage <= LAST && s.heroes) { Sim.save = s; } } catch { }
-Sim.onSave = () => { const S = Sim.S, heroes = { ...(Sim.save?.heroes || {}) }; for (const p of S.P) if (p.role >= 0) heroes[p.role] = { sk: p.sk, gear: p.gear }; Sim.save = { stage: S.stage, lv: S.lv, xp: Math.round(S.xp), heroes }; try { localStorage.setItem('emberSave', JSON.stringify(Sim.save)); } catch { } };
-Sim.onWin = () => { Sim.save = null; Sim.useSave = false; try { localStorage.removeItem('emberSave'); } catch { } };
+// ---------- 저장: 구간이 바뀔 때마다 모든 기기에 저장해, 다음에 누가 방을 열어도 이어집니다 ----------
+try { const s = JSON.parse(localStorage.getItem('emberSave')); if (s && s.heroes && s.stage * 10 + (s.enc | 0) > 0 && s.stage <= LAST) { s.enc |= 0; Sim.save = s; Sim.useSave = true; } } catch { }
+function saveView(V) { if (V.stage * 10 + V.enc < 1) return; const heroes = { ...(Sim.save?.heroes || {}) }; for (const p of V.P) if (p.role >= 0) heroes[p.role] = { sk: p.sk.slice(), gear: p.gear.map(g => g.slice()) }; Sim.save = { stage: V.stage, enc: V.enc, lv: V.lv, xp: Math.round(V.xp), heroes }; Sim.useSave = true; try { localStorage.setItem('emberSave', JSON.stringify(Sim.save)); } catch { } }
+function clearSave() { Sim.save = null; Sim.useSave = false; try { localStorage.removeItem('emberSave'); } catch { } }
 
 // ---------- 소리 ----------
 const Snd = {
@@ -17,7 +17,7 @@ const Snd = {
   tone(f0, f1, d, type = 'square', v = .06, at = 0) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g).connect(c.destination); o.start(t); o.stop(t + d); },
   noise(d, f, v = .1) { const c = this.c; if (!c || this.off || c.state !== 'running') return; if (!this.buf) { this.buf = c.createBuffer(1, c.sampleRate, c.sampleRate); const a = this.buf.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.buf; q.type = 'lowpass'; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(80, t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d); s.connect(q).connect(g).connect(c.destination); s.start(t, Math.random() * .5, d); },
   fx(k, a) { if (k < 2) { this.noise(.09, k ? 3200 : 1800, .12); if (k) this.tone(520, 180, .12, 'square', .05); } if (k === 2) { this.noise(a > 1 ? 1.2 : .3, 900, a > 1 ? .4 : .14); this.tone(180, 40, a > 1 ? 1 : .25, 'sawtooth', .07); } if (k === 3) { this.tone(140, 620, .3, 'sawtooth', .07); this.noise(.45, 1500, .2); } if (k === 4) this.tone(220, 90, .18, 'sawtooth', .08); if (k === 5) { this.tone(660, 670, .08, 'triangle', .1); this.tone(990, 1000, .14, 'triangle', .1, .08); } if (k === 6) [392, 523, 659, 784].forEach((f, i) => this.tone(f, f, .3, 'triangle', .1, i * .09)); if (k === 7) this.noise(.35, 700, .22); if (k === 8) this.tone(a === 1 ? 880 : 420, a === 1 ? 300 : 190, .12, 'triangle', .06); if (k === 9) this.noise(.1, 1100, .05); if (k === 11) { this.tone(95, 42, 1.4, 'sawtooth', .16); this.noise(1.2, 500, .2); } if (k === 12) this.tone(440, 880, .3, 'sine', .08); },
-  music(boss) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const bt = boss ? .17 : .27; if (this.next < c.currentTime) this.next = c.currentTime + .05; while (this.next < c.currentTime + .2) { const i = this.step++, at = this.next - c.currentTime, bar = (i >> 4) % 4, root = [110, 87.31, 98, 82.41][bar], m = [1, 1.5, 2, 2.378, 3, 2.378, 2, 1.5][i % 8]; if (i % 16 === 0) this.tone(root / 2, root / 2, bt * 15, 'sawtooth', .022, at); if (i % (boss ? 1 : 2) === 0) this.tone(root * m, root * m, bt * 1.8, 'triangle', .035, at); if (boss && i % 4 === 0) this.tone(90, 38, .16, 'sine', .16, at); this.next += bt; } },
+  music(boss) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const bt = boss ? .17 : .27; if (this.next < c.currentTime) this.next = c.currentTime + .05; while (this.next < c.currentTime + .2) { const i = this.step++, at = this.next - c.currentTime, bar = (i >> 4) % 4, root = [110, 87.31, 98, 82.41][bar] * [1, .89, .84, 1.06, .94][UI.V?.stage || 0], m = [1, 1.5, 2, 2.378, 3, 2.378, 2, 1.5][i % 8]; if (i % 16 === 0) this.tone(root / 2, root / 2, bt * 15, 'sawtooth', .022, at); if (i % (boss ? 1 : 2) === 0) this.tone(root * m, root * m, bt * 1.8, 'triangle', .035, at); if (boss && i % 4 === 0) this.tone(90, 38, .16, 'sine', .16, at); this.next += bt; } },
 };
 $('bSnd').onclick = () => { Snd.off = !Snd.off; txt($('bSnd'), Snd.off ? '소리 켬' : '소리 끔'); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => Snd.wake(), { passive: true });
@@ -85,7 +85,7 @@ function lobbyUI(V, now) {
   });
   const l = me[0], b = $('bReady'), ok = m && m.role === l.r && l.r >= 0; b.disabled = !ok || !artReady(); const wait = V?.P.filter(p => !p.rd && !p.away && p.id !== idOf(l)).length || 0;
   txt(b, artErr ? '그림을 불러오지 못했어요' : !artReady() ? `그림 불러오는 중 ${Math.round(artN / FILES.length * 100)}%` : !ok ? (l.r >= 0 ? '자리 확인 중' : '영웅을 고르세요') : l.rd ? (wait ? `${wait}명 기다리는 중, 취소` : '출발합니다') : V.mode === 'lobby' ? '준비 완료' : '전투에 합류');
-  show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx, 0, 2)].n}` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
+  show($('bSave'), !!V && V.sx > 0 && V.mode === 'lobby'); if (V?.sx > 0) { txt($('bSave'), V.sv > 0 ? `이어하기: ${STAGES[clamp(V.sx / 10 | 0, 0, LAST)].n} ${V.sx % 10 + 1}구간` : '처음부터 시작'); $('bSave').disabled = !Net.host; }
   txt($('help'), padErr ? '이 화면에서는 게임패드를 쓸 수 없어요. 터치나 키보드로 플레이하세요.' : UI.touch ? !Net.room || Party.web ? '왼쪽을 밀어 이동하고 오른쪽 버튼으로 싸웁니다. 가로로 돌리면 화면이 넓어집니다.' : '친구의 패드에서도 이 페이지를 열면 같은 방에 들어와요. 가로로 돌리면 화면이 넓어집니다.' : '키보드: 방향키 이동, J 공격, K 점프, L 필살기, Shift 구르기. 게임패드: X 공격, A 점프, Y 필살기, B 구르기.');
 }
 
@@ -95,8 +95,8 @@ function toast(s) { const p = document.createElement('p'); p.textContent = s; $(
 const pls = [0, 1, 2, 3].map(() => { const d = document.createElement('div'); d.className = 'pl'; d.innerHTML = '<canvas width="96" height="96"></canvas><b><em style="font-style:normal"></em><span></span></b><i><u></u></i><i><u></u></i>'; $('pls').append(d); return { d, cv: d.querySelector('canvas'), role: -1, n: d.querySelector('em'), h: d.querySelector('span'), u: d.querySelectorAll('u') }; });
 function hud(V) {
   const L = V.P.filter(p => p.rd && p.role >= 0); pls.forEach((q, i) => { const p = L[i]; show(q.d, !!p); if (!p) return; const mine = me.some(l => idOf(l) === p.id); q.d.classList.toggle('me', mine); q.d.classList.toggle('off', !!p.away || p.st === 5); txt(q.n, ROLES[p.role].n.split(' ')[0]); if (q.role !== p.role && artReady()) { q.role = p.role; const c = q.cv.getContext('2d', { alpha: false }); c.fillStyle = '#2a1416'; c.fillRect(0, 0, 96, 96); c.drawImage(ART.face, p.role * 96, 0, 96, 96, 0, 0, 96, 96); } txt(q.h, `${Math.ceil(p.hp)}/${Math.round(p.mhp)}`); q.u[0].style.width = clamp(p.hp / p.mhp * 100, 0, 100) + '%'; q.u[1].style.width = clamp(p.mp, 0, 100) + '%'; });
-  txt($('lv').children[0], `레벨 ${V.lv}, ${STAGES[V.stage].n} ${Math.min(V.enc + 1, 5)}/5`); $('lv').querySelector('u').style.width = clamp(V.xp / need(V.lv) * 100, 0, 100) + '%';
-  const b = V.E.find(e => FOE[e.ty].boss && e.st !== 5); show($('boss'), !!b); if (b) { txt($('boss').children[0], FOE[b.ty].n); $('boss').querySelector('u').style.width = b.hp * 100 + '%'; } UI.boss = !!b;
+  txt($('lv').children[0], `레벨 ${V.lv}, ${STAGES[V.stage].n} ${V.enc + 1}/${STAGES[V.stage].w.length}`); $('lv').querySelector('u').style.width = clamp(V.xp / need(V.lv) * 100, 0, 100) + '%';
+  const b = V.E.find(e => FOE[e.ty].boss && e.st !== 5); show($('boss'), !!b); if (b) { txt($('boss').children[0], FOE[b.ty].n); $('boss').querySelector('u').style.width = b.hp * 100 + '%'; } UI.boss = !!b; if (b && UI.bn !== b.id) { UI.bn = b.id; say(FOE[b.ty].n, 2.6); }
   const m = pOf(me[0]); if (m?.rd) { const g = JSON.stringify(m.gear); if (UI.gear && UI.gear !== g && UI.gid === m.id + m.role) { const o = JSON.parse(UI.gear); m.gear.forEach((v, i) => { if (v[1] > o[i][1]) toast(`${itemName(m.role, i, v[0])} 장착, ${itemStat(i, v[1])}`); }); } UI.gear = g; UI.gid = m.id + m.role; $('acts').querySelector('.s').style.opacity = m.mp >= 40 ? 1 : .5; }
 }
 let optKey = '';
@@ -109,7 +109,7 @@ function pickUI(V) {
 }
 function bagUI() { const p = pOf(me[0]); show($('bag'), UI.bag && !!p?.rd); if (!UI.bag || !p?.rd) return; txt($('bgT'), ROLES[p.role].n); const row = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`; const h = p.gear.map((g, i) => row(['무기', '갑옷', '부적'][i], g[1] ? `${itemName(p.role, i, g[0])}, ${itemStat(i, g[1])}` : '아직 없음')).join('') + p.sk.map((v, i) => v ? row(`${skillInfo(p.role, i)[0]} ${v}단계`, skillInfo(p.role, i)[1]) : '').join(''); if (h !== UI.bh) { UI.bh = h; $('bagIn').innerHTML = h; } }
 function endUI(V) {
-  const v = V.mode === 'clear' || V.mode === 'win'; show($('end'), v); if (!v) return; txt($('edT'), V.mode === 'win' ? '도살자를 쓰러뜨렸다' : `${STAGES[V.stage].n} 돌파`); txt($('edS'), V.mode === 'win' ? `1스테이지 완료, 레벨 ${V.lv}. ${Math.ceil(V.tm)}초 뒤 처음 화면으로` : `${Math.ceil(V.tm)}초 뒤 ${STAGES[Math.min(2, V.stage + 1)].n}(으)로 이동`);
+  const v = V.mode === 'clear' || V.mode === 'win'; show($('end'), v); if (!v) return; txt($('edT'), V.mode === 'win' ? '흑룡을 쓰러뜨렸다' : `${STAGES[V.stage].n} 돌파`); txt($('edS'), V.mode === 'win' ? `원정 완료, 최종 레벨 ${V.lv}. ${Math.ceil(V.tm)}초 뒤 처음 화면으로` : `${Math.ceil(V.tm)}초 뒤 ${STAGES[Math.min(LAST, V.stage + 1)].n}(으)로 이동`);
   const h = V.P.filter(p => p.rd && p.role >= 0).map(p => `<div><b>${ROLES[p.role].n}</b><span>처치 ${Math.round(p.kills)}, 피해 ${Math.round(p.dmg).toLocaleString('ko-KR')}</span></div>`).join(''); if (h !== UI.eh) { UI.eh = h; $('endIn').innerHTML = h; }
 }
 
@@ -129,8 +129,8 @@ function frame(now) {
   if (Net.host) for (let r = dt; r > .0005; r -= 1 / 30) Sim.step(Math.min(r, 1 / 30));
   const V = UI.V = Net.view(now); if (!V) { lobbyUI(null, now); return; }
   // 새 판이 시작되면 준비 상태를 되돌림
-  if (V.mode !== UI.mode) { if (V.mode === 'lobby' && UI.mode === 'win') for (const l of me) l.rd = 0; if (V.mode === 'over') say('모두 쓰러졌다\n다시 일어난다', 3.5); UI.mode = V.mode; }
-  const key = V.mode === 'play' ? V.stage + '/' + V.enc + '/' + !!V.fight : UI.ek; if (key !== UI.ek) { if (V.enc === 0 && !V.fight) say(STAGES[V.stage].n); else if (V.fight && V.enc === 4) say('마지막 관문'); else if (!V.fight) say('앞으로 전진', 1.6); UI.ek = key; }
+  if (V.mode !== UI.mode) { if (V.mode === 'lobby' && UI.mode === 'win') for (const l of me) l.rd = 0; if (V.mode === 'over') say('모두 쓰러졌다\n다시 일어난다', 3.5); if (V.mode === 'win') clearSave(); if (V.mode === 'lobby') UI.ek = ''; UI.mode = V.mode; }
+  const key = V.mode === 'play' ? V.stage + '/' + V.enc + '/' + !!V.fight : UI.ek; if (key !== UI.ek) { if (V.enc === 0 && !V.fight) say(STAGES[V.stage].n);  else if (!V.fight) say('앞으로 전진', 1.6); if (!V.fight || !UI.ek) saveView(V); UI.ek = key; }
   predict(V, dt); for (const f of V.F) if (f[0] > UI.fxSeen) { effect(f); Snd.fx(f[1], f[5]); UI.fxSeen = f[0]; } if (V.F.length && V.F[V.F.length - 1][0] < UI.fxSeen - 60) UI.fxSeen = 0;
   const lob = V.mode === 'lobby' || inLobby(me[0]); show($('lobby'), lob); show($('play'), !lob);
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#160e0e'; cx.fillRect(0, 0, cv.width, cv.height);

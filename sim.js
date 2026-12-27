@@ -1,6 +1,6 @@
 // 게임 규칙과 전투 계산. 방장 기기에서만 돌고, 결과는 net.js가 다른 기기로 보냅니다.
 const VW = 1280, ZMAX = 200, MAXP = 4;
-const LAST = 0; // 도트 그래픽이 준비된 마지막 스테이지(0 = 불타는 마을)
+const LAST = 4;
 const ROLES = [
   { n: '검사', d: '앞에서 버티며 3연속 베기', sp: '회전 베기', hp: 125, spd: 255, dmg: 17, rng: 160, cd: .4 },
   { n: '마법사', d: '터지는 마력탄으로 무리를 태움', sp: '운석 낙하', hp: 85, spd: 235, dmg: 17, rng: 620, cd: .56 },
@@ -22,11 +22,16 @@ const RAR = ['낡은', '강철', '룬', '전설의'];
 const WEAPON = ['장검', '지팡이', '전투 망치', '장궁'];
 const itemName = (role, slot, r) => RAR[r] + ' ' + (slot === 0 ? WEAPON[role] : slot === 1 ? '갑옷' : '부적');
 const itemStat = (slot, pw) => slot === 0 ? `공격력 +${pw}%` : slot === 1 ? `최대 체력 +${pw * 2}` : `치명타 +${Math.round(pw / 2)}%, 마력 회복 +${pw}%`;
+// 웨이브: 숫자는 적 종류, 100을 더하면 정예
 const STAGES = [
-  { n: '불타는 마을', w: [[[0, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 1, 1], [2, 0, 0]], [[2, 0, 0], [0, 2, 1], [3, 0]], [[1, 1, 1, 1], [3, 2], [3, 0, 1]], [[0, 1, 0], [10]]] },
-  { n: '망자의 묘지', w: [[[0, 1, 0, 1]], [[4, 0, 0], [2, 2, 1]], [[3, 1, 1], [4, 4, 0]], [[3, 2, 2], [1, 1, 1, 4]], [[11]]] },
-  { n: '검은 성', w: [[[3, 0, 0, 2]], [[4, 3, 1, 1], [2, 2, 4]], [[3, 3], [1, 1, 1, 1, 1]], [[4, 4, 3], [3, 3, 2, 2]], [[12]]] },
+  { n: '불타는 마을', w: [[[0, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 1, 1], [2, 0, 0]], [[2, 0, 0], [0, 2, 1], [3, 0]], [[103], [0, 1, 1, 2]], [[1, 1, 1, 1], [3, 2, 0], [3, 0, 1]], [[3, 3], [2, 2, 1, 1]], [[0, 1, 0], [10]]] },
+  { n: '망자의 묘지', w: [[[5, 0, 0], [5, 5]], [[4, 0, 0], [5, 1, 1], [5, 5, 2]], [[2, 2, 5], [4, 0, 0, 0]], [[105], [5, 1, 1, 4]], [[1, 1, 1, 5], [4, 4, 0], [5, 5, 5]], [[3, 5], [4, 2, 5, 5]], [[5, 5], [11]]] },
+  { n: '지하 감옥', w: [[[6, 0, 0], [6, 1, 1]], [[6, 6], [2, 2, 1], [1, 1, 1, 1]], [[3, 6], [0, 0, 2, 2], [6, 6, 1]], [[106], [6, 2, 2]], [[1, 1, 1, 1, 1], [6, 6, 4], [3, 6]], [[106, 1, 1], [6, 6, 2, 2]], [[6, 1], [13]]] },
+  { n: '얼어붙은 산길', w: [[[7, 7], [7, 0, 0]], [[7, 7, 7], [2, 2, 0], [7, 3]], [[2, 2, 7, 7], [3, 3], [7, 7, 0, 0]], [[107], [7, 7, 7, 2]], [[3, 7, 7], [5, 5, 5], [7, 7, 7, 7]], [[103, 7], [3, 2, 2, 7]], [[7, 7], [14]]] },
+  { n: '검은 성', w: [[[3, 4], [3, 2, 2]], [[4, 4, 6], [3, 3], [5, 5, 5, 4]], [[6, 6, 3], [2, 2, 2, 3], [1, 1, 1, 1, 4]], [[103, 4], [3, 3, 4]], [[106, 5, 5], [7, 7, 7], [4, 4, 3]], [[103, 104], [3, 6, 5, 4], [105, 1, 1, 1]], [[3, 3, 4], [12]]] },
 ];
+// 보스 구간이 아니면 증원을 한 번 더 붙입니다
+for (const s of STAGES) for (const e of s.w.slice(1, 6)) if (e.length < 3) e.push([...e[e.length - 1].map(v => v % 100), e[0][0] % 100]);
 // hp, 속도, 피해, 사거리, 준비시간, 쉬는시간, 경험치, 몸 반경
 const FOE = {
   0: { n: '해골 병사', hp: 48, spd: 105, dmg: 9, rng: 130, wind: .5, cd: 1.3, xp: 10, r: 26 },
@@ -34,9 +39,14 @@ const FOE = {
   2: { n: '해골 궁수', hp: 32, spd: 95, dmg: 9, rng: 480, wind: .75, cd: 1.9, xp: 11, r: 24 },
   3: { n: '흑기사', hp: 150, spd: 80, dmg: 19, rng: 170, wind: .75, cd: 1.6, xp: 28, r: 34, arm: 1 },
   4: { n: '사교도', hp: 55, spd: 85, dmg: 14, rng: 430, wind: .8, cd: 2.6, xp: 16, r: 26 },
-  10: { n: '도살자', hp: 820, spd: 110, dmg: 22, rng: 200, wind: .7, cd: 1.1, xp: 110, r: 80, arm: 1, boss: 1 },
-  11: { n: '리치 모르갈', hp: 850, spd: 90, dmg: 18, rng: 600, wind: .7, cd: 1.2, xp: 150, r: 48, arm: 1, boss: 1 },
-  12: { n: '흑룡 베르녹', hp: 1200, spd: 70, dmg: 25, rng: 260, wind: .8, cd: 1.2, xp: 200, r: 110, arm: 1, boss: 1 },
+  5: { n: '망령', hp: 46, spd: 125, dmg: 10, rng: 195, wind: .55, cd: 1.5, xp: 13, r: 28 },
+  6: { n: '감옥 간수', hp: 110, spd: 90, dmg: 14, rng: 165, wind: .62, cd: 1.4, xp: 22, r: 32 },
+  7: { n: '서리 늑대', hp: 62, spd: 240, dmg: 13, rng: 198, wind: .4, cd: 1.3, xp: 13, r: 34 },
+  10: { n: '도살자', hp: 860, spd: 115, dmg: 22, rng: 200, wind: .7, cd: 1, xp: 110, r: 80, arm: 1, boss: 1 },
+  11: { n: '리치 모르갈', hp: 900, spd: 95, dmg: 17, rng: 600, wind: .65, cd: .9, xp: 150, r: 56, arm: 1, boss: 1 },
+  13: { n: '미노타우로스 그롬', hp: 1000, spd: 118, dmg: 17, rng: 300, wind: .85, cd: 1.15, xp: 170, r: 84, arm: 1, boss: 1 },
+  14: { n: '서리 거인 이스문드', hp: 1500, spd: 88, dmg: 19, rng: 270, wind: .75, cd: .8, xp: 190, r: 90, arm: 1, boss: 1 },
+  12: { n: '흑룡 베르녹', hp: 2500, spd: 85, dmg: 26, rng: 350, wind: .8, cd: .8, xp: 200, r: 150, arm: 1, boss: 1 },
 };
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -66,9 +76,9 @@ const Sim = {
   start(save) {
     const S = this.S;
     Object.assign(S, { mode: 'play', stage: 0, lv: 1, xp: 0, E: [], R: [], D: [], Z: [] });
-    if (save) { S.stage = clamp(save.stage | 0, 0, LAST); S.lv = clamp(save.lv | 0, 1, 40); S.xp = save.xp | 0; }
-    for (const p of S.P) { const q = save?.heroes?.[p.role]; p.sk = q ? q.sk.slice() : Array(9).fill(0); p.gear = q ? q.gear.map(g => g.slice()) : [[0, 0], [0, 0], [0, 0]]; p.kills = p.dmg = p.pend = 0; if (!q && S.lv > 1) p.pend = S.lv - 1; }
-    this.enter(0);
+    if (save) { S.stage = clamp(save.stage | 0, 0, LAST); S.enc0 = clamp(save.enc | 0, 0, 6); S.lv = clamp(save.lv | 0, 1, 40); S.xp = save.xp | 0; }
+    for (const p of S.P) { const q = save?.heroes?.[p.role]; p.sk = q ? q.sk.slice() : Array(9).fill(0); p.gear = q ? q.gear.map(g => g.slice()) : [[0, 0], [0, 0], [0, 0]]; p.kills = p.dmg = p.pend = 0; p.pend = Math.max(0, S.lv - 1 - p.sk.reduce((a, b) => a + b, 0)); }
+    this.enter(save ? S.enc0 : 0);
     if (S.P.some(p => p.pend)) this.levelMode();
   },
   enter(enc) {
@@ -92,7 +102,7 @@ const Sim = {
     if (p.pend > 0) this.deal(p);
   },
   addXp(v) {
-    const S = this.S, n = Math.max(1, this.crew().length); S.xp += v * (1 + .55 * S.stage) / (.5 + .5 * n) * 1.15;
+    const S = this.S, n = Math.max(1, this.crew().length); S.xp += v * .8 * (1 + .55 * S.stage) / (.5 + .5 * n) * 1.15;
     while (S.xp >= need(S.lv)) { S.xp -= need(S.lv); S.lv++; for (const p of S.P) if (p.role >= 0) { p.pend++; if (p.rd && p.st !== 5) { p.mhp = this.stat(p).mhp; p.hp = Math.min(p.mhp, p.hp + p.mhp * .25); } } S.up = .7; this.fx(6, S.cam + 640, 100); }
   },
   // 입력: [x, z, 공격, 점프, 필살기, 구르기, 선택번호, 선택] 버튼은 누른 횟수
@@ -104,9 +114,9 @@ const Sim = {
     if (this.S.mode === 'level' && a[6] === p.pkn && p.pend > 0) this.choose(p, a[7] | 0);
   },
   foe(ty, x, z) {
-    const S = this.S, d = FOE[ty], n = Math.max(1, this.crew().length), k = d.boss ? .55 + .45 * n : .8 + .2 * n;
-    const hp = d.hp * 1.3 * k * (1 + .5 * S.stage);
-    S.E.push({ id: uid++, ty, x, z, y: 0, f: -1, st: 9, t: 0, T: d.boss ? 1.4 : .6, hp, mhp: hp, cd: rnd(.4, 1.4), hit: 0, stun: 0, slow: 0, poi: 0, pt: 0, kx: 0, mv: 0, seq: 0, off: rnd(-40, 40) });
+    const el = ty >= 100 ? 1 : 0; ty %= 100; const S = this.S, d = FOE[ty], n = Math.max(1, this.crew().length), k = d.boss ? .2 + .8 * n : .5 + .5 * n;
+    const hp = d.hp * 1.6 * k * (el ? 2.6 : 1) * (1 + .75 * S.stage + .22 * S.stage * S.stage);
+    S.E.push({ id: uid++, ty, el, x, z, y: 0, f: -1, st: 9, t: 0, T: d.boss ? 1.4 : .6, hp, mhp: hp, cd: rnd(.4, 1.4), hit: 0, stun: 0, slow: 0, poi: 0, pt: 0, kx: 0, mv: 0, seq: 0, off: rnd(-40, 40) });
   },
   step(dt) {
     const S = this.S; S.time += dt; S.F = S.F.filter(f => S.time - f[6] < .6);
@@ -120,7 +130,7 @@ const Sim = {
     }
     if (S.mode === 'over') { S.tm -= dt; if (S.tm <= 0) this.enter(S.enc); return; }
     if (S.mode === 'clear') {
-      S.tm -= dt; if (S.tm <= 0) { S.stage++; this.enter(0); this.onSave?.(); } return;
+      S.tm -= dt; if (S.tm <= 0) { S.stage++; this.enter(0); } return;
     }
     if (S.mode === 'win') { S.tm -= dt; if (S.tm <= 0) { const P = S.P; Object.assign(S, newState(), { P, fs: S.fs }); for (const p of P) { p.rd = 0; p.wait = 1; p.st = 0; } } return; }
     if (!this.crew().length) return;
@@ -129,7 +139,7 @@ const Sim = {
     for (const e of S.E) this.stepE(e, dt);
     S.E = S.E.filter(e => !(e.st === 5 && e.t >= 1));
     this.stepR(dt);
-    for (const z of S.Z) { z.t += dt / z.T; if (z.t >= 1) { this.fx(7, z.x, z.z, 0, z.r); if (z.mine) this.area(z.x, z.z, z.r, z.d, z.mine, .5); else for (const p of this.live()) if (Math.hypot(p.x - z.x, (p.z - z.z) * 1.7) < z.r && p.y < 60) this.hurtP(p, z.d, z.x); } }
+    for (const z of S.Z) { z.t += dt / z.T; if (z.t >= 1) { this.fx(7, z.x, z.z, 0, z.r + (z.k || 0) * 1000); if (z.mine) this.area(z.x, z.z, z.r, z.d, z.mine, .5); else for (const p of this.live()) if (Math.hypot(p.x - z.x, (p.z - z.z) * 1.7) < z.r && p.y < 60) this.hurtP(p, z.d, z.x); } }
     S.Z = S.Z.filter(z => z.t < 1);
     this.stepD(dt); this.director(dt);
   },
@@ -140,7 +150,7 @@ const Sim = {
     const to = clamp(Math.max(avg - 560, lead - 860), S.cam, lk); S.cam += clamp((to - S.cam) * 4, 0, 420) * dt;
     if (!S.fight && S.cam >= lk - 6) { S.cam = lk; S.fight = 1; S.wave = 0; this.wave(); }
     if (S.fight) {
-      while (S.queue.length && S.E.length < 9) { const q = S.queue.shift(); this.foe(q, FOE[q].boss ? S.cam + 980 : S.cam + (Math.random() < .7 ? rnd(1000, 1240) : rnd(30, 200)), rnd(10, ZMAX - 10)); }
+      while (S.queue.length && S.E.length < 7 + this.crew().length) { const q = S.queue.shift(); this.foe(q, FOE[q % 100].boss ? S.cam + 980 : S.cam + (Math.random() < .7 ? rnd(1000, 1240) : rnd(30, 200)), rnd(10, ZMAX - 10)); }
       if (!S.queue.length && !S.E.length) {
         const W = STAGES[S.stage].w; S.wave++;
         if (S.wave < W[S.enc].length) this.wave();
@@ -152,13 +162,13 @@ const Sim = {
   },
   wave() {
     const S = this.S, w = STAGES[S.stage].w[S.enc][S.wave], n = this.crew().length; S.queue = w.slice();
-    if (!FOE[w[0]].boss) for (let i = 0, k = Math.round(w.length * .5 * (n - 1)); i < k; i++) S.queue.push(pickOne(w)); else this.fx(11, S.cam + 900, 100);
+    if (!FOE[w[0] % 100].boss) for (let i = 0, k = Math.round(w.length * .55 * (n - 1)); i < k; i++) S.queue.push(pickOne(w) % 100); else this.fx(11, S.cam + 900, 100);
   },
   drop(k, x, z) { return { id: uid++, k, r: 0, pw: 0, x: clamp(x, this.S.cam + 60, this.S.cam + 1220), z: clamp(z, 10, ZMAX - 10), t: 0 }; }, // k: 0~2 장비, 3 마력, 4 체력
   loot(e) {
-    const S = this.S, b = FOE[e.ty].boss, n = b ? 3 + this.crew().length : Math.random() < .24 ? 1 : 0;
-    for (let i = 0; i < n; i++) { const d = this.drop(i % 3, e.x + rnd(-120, 120), e.z + rnd(-60, 60)); if (!b) d.k = Math.random() * 3 | 0; const q = Math.random() + (b ? .3 : 0) + S.stage * .1; d.r = q > 1.08 ? 3 : q > .8 ? 2 : q > .4 ? 1 : 0; d.pw = Math.round(rnd(5, 9) * (1 + d.r * .75) * (1 + S.stage * .45)); S.D.push(d); }
-    if (!b && Math.random() < .2) S.D.push(this.drop(Math.random() < .6 ? 4 : 3, e.x, e.z));
+    const S = this.S, b = FOE[e.ty].boss, n = b ? 3 + this.crew().length : e.el ? 2 : Math.random() < .2 ? 1 : 0;
+    for (let i = 0; i < n; i++) { const d = this.drop(i % 3, e.x + rnd(-120, 120), e.z + rnd(-60, 60)); if (!b) d.k = Math.random() * 3 | 0; const q = Math.random() + (b ? .3 : e.el ? .2 : 0) + S.stage * .1; d.r = q > 1.08 ? 3 : q > .8 ? 2 : q > .4 ? 1 : 0; d.pw = Math.round(rnd(5, 9) * (1 + d.r * .75) * (1 + S.stage * .45)); S.D.push(d); }
+    if (!b && Math.random() < .15) S.D.push(this.drop(Math.random() < .6 ? 4 : 3, e.x, e.z));
   },
   stepD(dt) {
     const S = this.S;
@@ -175,7 +185,7 @@ const Sim = {
   stepP(p, dt) {
     const S = this.S, s = this.stat(p);
     p.inv = Math.max(0, p.inv - dt); p.rcd -= dt; p.hit = Math.max(0, p.hit - dt); p.cbt -= dt; if (p.bt > 0) p.bt -= dt; else p.buf = 0;
-    if (p.st === 5) { p.t = Math.min(1, p.t + dt * 2); p.y = Math.max(0, p.y - 500 * dt); p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); if ((p.resp -= dt) <= 0) { p.st = 0; p.hp = p.mhp * .5; p.inv = 2; this.fx(12, p.x, p.z); } return; }
+    if (p.st === 5) { p.t = Math.min(1, p.t + dt * 2); p.y = Math.max(0, p.y - 500 * dt); p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); if ((p.resp -= dt) <= 0) { p.st = 0; p.hp = p.mhp * .45; p.inv = 2; this.fx(12, p.x, p.z); } return; }
     p.mp = Math.min(100, p.mp + s.reg * dt);
     const l = Math.hypot(p.inX, p.inZ), k = l > 1 ? 1 / l : 1; let mx = p.inX * k, mz = p.inZ * k;
     if (p.st === 6) { p.x += p.rf * 620 * dt; p.z += mz * 150 * dt; }
@@ -225,18 +235,18 @@ const Sim = {
     this.fx(cr ? 1 : 0, e.x, e.z, e.y + (D.boss ? 250 : 165), d);
     if (p.st === 2 && (p.role === 0 || p.role === 2)) p.fz = e.fz = p.role === 2 ? .07 : .045;
     const dir = from === undefined ? p.f : Math.sign(e.x - from) || 1;
-    if (!D.boss) { e.kx = dir * 260 * kb * (D.arm ? .35 : 1); if (stun) e.stun = Math.max(e.stun, stun); if (!D.arm || kb > 1.4) { e.st = 4; e.t = 0; e.T = .26; } }
-    if (e.hp <= 0) { e.st = 5; e.t = 0; e.T = D.boss ? 2.2 : .95; p.kills++; if (p.sk[3] && p.st !== 5) p.hp = Math.min(p.mhp, p.hp + 4 * p.sk[3]); this.fx(2, e.x, e.z, 50, D.boss ? 2 : 1); this.addXp(D.xp); this.loot(e); if (D.boss) { S.Z = S.Z.filter(z => z.mine); S.R = S.R.filter(r => r.o); S.queue = []; for (const o of S.E) if (o !== e && o.st !== 5) { o.st = 5; o.t = 0; o.T = .5; } } }
+    if (!D.boss) { e.kx = dir * 260 * kb * (D.arm ? .35 : 1); if (stun) e.stun = Math.max(e.stun, stun); if (!D.arm && !e.el || kb > 1.4) { e.y = 0; e.st = 4; e.t = 0; e.T = .26; } }
+    if (e.hp <= 0) { e.st = 5; e.t = 0; e.T = D.boss ? 2.2 : .95; p.kills++; if (p.sk[3] && p.st !== 5) p.hp = Math.min(p.mhp, p.hp + 4 * p.sk[3]); this.fx(2, e.x, e.z, 50, D.boss ? 2 : 1); this.addXp(D.xp * (e.el ? 3 : 1)); this.loot(e); if (D.boss) { S.Z = S.Z.filter(z => z.mine); S.R = S.R.filter(r => r.o); S.queue = []; for (const o of S.E) if (o !== e && o.st !== 5) { o.st = 5; o.t = 0; o.T = .5; } } }
   },
   hurtP(p, d, from) {
     if (p.inv > 0 || p.st === 5 || p.st === 6) return; const S = this.S;
-    d *= 1.15 * rnd(.9, 1.1) * (1 + .28 * S.stage) * Math.max(.55, 1 - p.gear[1][1] / 200) * (1 - .015 * Math.min(12, S.lv)); p.hp -= d; p.hit = .12; p.inv = .55; this.fx(4, p.x, p.z, p.y + 110, d);
-    if (p.hp <= 0) { p.hp = 0; p.st = 5; p.t = 0; p.resp = 9; } else if (p.st !== 3) { p.st = 4; p.t = 0; p.T = .24; p.x += (p.x < from ? -1 : 1) * 14; }
+    d *= (1.12 + .13 * Math.max(1, this.crew().length)) * rnd(.9, 1.1) * (1 + .5 * S.stage + .06 * S.stage * S.stage) * Math.max(.55, 1 - p.gear[1][1] / 200) * (1 - .015 * Math.min(12, S.lv)); p.hp -= d; p.hit = .12; p.inv = .55; this.fx(4, p.x, p.z, p.y + 110, d);
+    if (p.hp <= 0) { p.hp = 0; p.st = 5; p.t = 0; p.resp = 12; } else if (p.st !== 3) { p.st = 4; p.t = 0; p.T = .24; p.x += (p.x < from ? -1 : 1) * 14; }
   },
   shoot(e, k, x, z, y, vx, vz, d) { this.S.R.push({ id: uid++, k, x, z, y, vx, vz, vy: 0, o: null, d, n: 1, l: 3, h: [] }); },
-  zone(x, z, r, T, d) { this.S.Z.push({ id: uid++, x, z: clamp(z, 0, ZMAX), r, t: 0, T, d, mine: null }); },
+  zone(x, z, r, T, d, k = 0) { this.S.Z.push({ id: uid++, x, z: clamp(z, 0, ZMAX), r, t: 0, T, d, k, mine: null }); },
   stepE(e, dt) {
-    const S = this.S, D = FOE[e.ty]; e.hit = Math.max(0, e.hit - dt); e.x += e.kx * dt; e.kx *= Math.exp(-7 * dt);
+    const S = this.S, D = FOE[e.ty]; e.hit = Math.max(0, e.hit - dt); if (e.el) e.stun = Math.min(e.stun, .3); e.x += e.kx * dt; e.kx *= Math.exp(-7 * dt);
     if (e.poi > 0 && e.st !== 5) { e.pt += dt; if (e.pt > .5) { e.pt = 0; e.poi--; this.hurtE(e, e.pd, e.po, { crit: 0 }, 0); if (!D.boss && e.st === 4) e.st = 0; } }
     if (e.st === 5) { e.t += dt / e.T; return; }
     e.slow = Math.max(0, e.slow - dt); const sl = e.slow > 0 ? .5 : 1;
@@ -247,8 +257,8 @@ const Sim = {
     let q = L[0], bd = 1e9; for (const p of L) { const d = Math.hypot(p.x - e.x, (p.z - e.z) * 1.5) - (p.id === e.tg ? 60 : 0); if (d < bd) bd = d, q = p; } e.tg = q.id;
     if (D.boss) return this.boss(e, D, q, dt, sl);
     e.cd -= dt * sl; const dx = q.x - e.x, dz = q.z - e.z;
-    if (e.st === 8) { e.t += dt / D.wind * sl; if (e.t >= 1) { e.st = 2; e.t = 0; e.T = .3; this.foeHit(e, D, q); } return; }
-    if (e.st === 2) { if (e.ty === 1) e.x += e.f * 420 * dt; e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.cd = D.cd * rnd(.8, 1.4); } return; }
+    if (e.st === 8) { e.t += dt / D.wind * sl; if (e.t >= 1) { e.st = 2; e.t = 0; e.T = e.ty === 5 || e.ty === 7 ? .4 : .3; this.foeHit(e, D, q); } return; }
+    if (e.st === 2) { if (e.ty === 1) e.x += e.f * 420 * dt; if (e.ty === 5) e.x += e.f * 460 * dt; if (e.ty === 7) { e.x += e.f * 600 * dt; e.y = Math.sin(Math.min(1, e.t) * 3.14) * 46; } e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.y = 0; e.cd = D.cd * rnd(.7, 1.2); } return; }
     e.f = dx > 0 ? 1 : -1; const far = D.rng > 200, wx = q.x - e.f * (far ? 380 : D.rng * .7), wz = q.z + (e.cd > 0 && !far ? e.off : 0), ax = wx - e.x, az = wz - e.z, l = Math.hypot(ax, az);
     if (e.cd <= 0 && Math.abs(dx) < D.rng && Math.abs(dz) < (e.ty === 4 ? 200 : 30)) { e.st = 8; e.t = 0; return; }
     if (l > 12) { e.x += ax / l * D.spd * sl * dt; e.z += az / l * D.spd * .8 * sl * dt; e.st = 1; } else e.st = 0;
@@ -257,32 +267,55 @@ const Sim = {
   },
   foeHit(e, D, q) {
     if (e.ty === 2) { this.fx(8, e.x, e.z, 60, 5); return this.shoot(e, 3, e.x + e.f * 70, e.z, 138, e.f * 430, 0, D.dmg); }
-    if (e.ty === 4) return this.zone(q.x, q.z, 105, .9, D.dmg);
-    this.fx(9, e.x + e.f * 40, e.z, 60, 4); this.sweep(e, D.rng, 38, D.dmg);
+    if (e.ty === 4) { this.zone(q.x, q.z, 105, .85, D.dmg, this.S.stage === 1 ? 3 : 0); if (e.el) for (const p of this.live()) this.zone(p.x + rnd(-90, 90), p.z, 105, 1.15, D.dmg); return; }
+    this.fx(9, e.x + e.f * 40, e.z, 60, 4); this.sweep(e, D.rng, 38, D.dmg * (e.el ? 1.3 : 1));
   },
   sweep(e, rng, dz, d) { for (const p of this.live()) if ((p.x - e.x) * e.f > -40 && (p.x - e.x) * e.f < rng + 18 && Math.abs(p.z - e.z) < dz && p.y < 95) this.hurtP(p, d, e.x); },
   boss(e, D, q, dt, sl) {
-    const S = this.S, rage = e.hp < e.mhp * .5 ? 1.3 : 1, dx = q.x - e.x, dz = q.z - e.z; dt *= rage;
-    if (e.st === 8) { // 준비 동작
-      e.t += dt / e.T; if (e.ty === 10 && e.mv === 1) e.f = dx > 0 ? 1 : -1; if (e.t < 1) return; e.t = 0; e.st = 2; e.T = .4;
-      if (e.ty === 10) { if (e.mv === 0) { this.fx(9, e.x + e.f * 80, e.z, 60, 4); this.sweep(e, 235, 62, D.dmg); } if (e.mv === 1) { e.T = 1.05; e.hs = {}; } if (e.mv === 2) { this.fx(7, e.x, e.z, 0, 240); for (const p of this.live()) if (Math.hypot(p.x - e.x, (p.z - e.z) * 1.6) < 240 && p.y < 40) this.hurtP(p, D.dmg, e.x); } }
-      if (e.ty === 11) { if (e.mv === 0) for (let i = -2; i < 3; i++) this.shoot(e, 4, e.x + e.f * 40, e.z, 70, e.f * 330, i * 45 + clamp(dz, -90, 90) * .5, D.dmg); if (e.mv === 1) for (const p of this.live()) for (let i = 0; i < 3; i++) this.zone(p.x + (i ? rnd(-170, 170) : 0), p.z + (i ? rnd(-80, 80) : 0), 95, .85 + i * .3, D.dmg); if (e.mv === 2) { for (let i = 0; i < 2 + (this.crew().length > 2); i++) if (S.E.length < 9) this.foe(i ? 1 : 0, clamp(e.x + rnd(-200, 200), S.cam + 60, S.cam + 1220), rnd(20, 180)); } if (e.mv === 3) { this.fx(2, e.x, e.z, 60, 1); e.x = S.cam + (e.x > S.cam + 640 ? rnd(140, 420) : rnd(860, 1140)); e.z = rnd(30, 170); this.fx(2, e.x, e.z, 60, 1); } }
-      if (e.ty === 12) { if (e.mv === 0) this.sweep(e, 290, 75, D.dmg); if (e.mv === 1) e.T = 1.7; if (e.mv === 2) { for (let i = 0; i < 6; i++) this.zone(S.cam + rnd(80, 1100), rnd(10, 190), 110, .9 + i * .14, D.dmg); for (const p of this.live()) this.zone(p.x, p.z, 110, 1, D.dmg); } if (e.mv === 3) { this.fx(7, e.x - 80, e.z, 0, 330); for (const p of this.live()) if (Math.abs(p.x - e.x) < 330 && p.y < 30) this.hurtP(p, D.dmg, e.x); } }
+    const S = this.S, rage = e.hp < e.mhp * .5, dx = q.x - e.x, dz = q.z - e.z, ty = e.ty, brute = ty === 10 || ty === 13, L = this.live(); dt *= rage ? 1.35 : 1;
+    const ring = (r, y) => { this.fx(7, e.x, e.z, 0, r); for (const p of L) if (Math.hypot(p.x - e.x, (p.z - e.z) * 1.6) < r && p.y < y) this.hurtP(p, D.dmg, e.x); };
+    if (e.st === 8) { // 준비 동작이 끝나는 순간 공격
+      e.t += dt / e.T; if (brute && e.mv === 1) e.f = dx > 0 ? 1 : -1; if (e.t < 1) return; e.t = 0; e.st = 2; e.T = .42;
+      if (brute) {
+        if (e.mv === 0) { this.fx(9, e.x + e.f * 80, e.z, 60, 4); this.sweep(e, ty === 13 ? 330 : 235, ty === 13 ? 54 : 62, D.dmg); }
+        if (e.mv === 1) { e.T = ty === 13 ? 1.9 : 1.05; e.hs = {}; }
+        if (e.mv === 2) { ring(ty === 13 ? 290 : 240, 40); if (ty === 13) for (const p of L) for (let i = 0; i < (rage ? 2 : 1); i++) this.zone(p.x + (i ? rnd(-200, 200) : 0), p.z + (i ? rnd(-90, 90) : 0), 95, .8 + i * .3, D.dmg, 2); }
+      }
+      if (ty === 11) {
+        if (e.mv === 0) for (let i = -2; i < 3; i++) this.shoot(e, 4, e.x + e.f * 90, e.z, 120, e.f * 340, i * 45 + clamp(dz, -90, 90) * .5, D.dmg);
+        if (e.mv === 1) for (const p of L) for (let i = 0; i < (rage ? 4 : 3); i++) this.zone(p.x + (i ? rnd(-170, 170) : 0), p.z + (i ? rnd(-80, 80) : 0), 95, .8 + i * .28, D.dmg, 3);
+        if (e.mv === 2) for (let i = 0; i < 2 + (this.crew().length > 2); i++) if (S.E.length < 9) this.foe([5, 0, 1][i], clamp(e.x + rnd(-200, 200), S.cam + 60, S.cam + 1220), rnd(20, 180));
+        if (e.mv === 3) { this.fx(2, e.x, e.z, 60, 1); e.x = S.cam + (e.x > S.cam + 640 ? rnd(140, 420) : rnd(860, 1140)); e.z = rnd(30, 170); this.fx(2, e.x, e.z, 60, 1); }
+      }
+      if (ty === 14) {
+        if (e.mv === 0) { this.sweep(e, 280, 66, D.dmg); for (let i = 0; i < (rage ? 5 : 4); i++) this.zone(e.x + e.f * (230 + i * 120), e.z, 82, .25 + i * .15, D.dmg, 1); }
+        if (e.mv === 1) e.T = 1.6;
+        if (e.mv === 2) { ring(230, 30); for (const p of L) { this.zone(p.x, p.z, 95, .75, D.dmg, 1); if (rage) this.zone(p.x + rnd(-190, 190), p.z + rnd(-70, 70), 95, 1.1, D.dmg, 1); } }
+      }
+      if (ty === 12) {
+        if (e.mv === 0) this.sweep(e, 370, 78, D.dmg); if (e.mv === 1) e.T = 1.8;
+        if (e.mv === 2) { e.T = .8; for (let i = 0; i < (rage ? 9 : 6); i++) this.zone(S.cam + rnd(80, 1200), rnd(10, 190), 110, .9 + i * .13, D.dmg); for (const p of L) this.zone(p.x, p.z, 110, 1, D.dmg); }
+        if (e.mv === 3) ring(360, 30);
+      }
       return;
     }
     if (e.st === 2) {
-      if (e.ty === 10 && e.mv === 1) { e.x += e.f * 640 * dt; for (const p of this.live()) if (!e.hs[p.id] && Math.abs(p.x - e.x) < 105 && Math.abs(p.z - e.z) < 44 && p.y < 80) { e.hs[p.id] = 1; this.hurtP(p, D.dmg, e.x); } if (e.x < S.cam + 90 || e.x > S.cam + 1190) e.t = 1; e.x = clamp(e.x, S.cam + 90, S.cam + 1190); }
-      if (e.ty === 12 && e.mv === 1) { e.br = (e.br || 0) + dt; if (e.br > .085) { e.br = 0; const a = Math.sin(e.t * 9) * 105; this.shoot(e, 6, e.x + e.f * 170, e.z, 70, e.f * 520, a, D.dmg * .6); S.R[S.R.length - 1].l = 1.5; } }
-      e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.t = 0; e.cd = D.cd * rnd(.8, 1.3); } return;
+      if (brute && e.mv === 1) {
+        e.x += e.f * (ty === 13 ? 740 : 640) * dt; for (const p of L) if (!e.hs[p.id] && Math.abs(p.x - e.x) < 105 && Math.abs(p.z - e.z) < 44 && p.y < 80) { e.hs[p.id] = 1; this.hurtP(p, D.dmg, e.x); }
+        if (e.x < S.cam + 100 || e.x > S.cam + 1180) { e.x = clamp(e.x, S.cam + 100, S.cam + 1180); this.fx(7, e.x, e.z, 60, 80); if (ty === 13 && e.t < .62) { e.f = -e.f; e.hs = {}; e.z = clamp(q.z, 0, ZMAX); } else e.t = 1; }
+      }
+      if ((ty === 12 || ty === 14) && e.mv === 1) { e.br = (e.br || 0) + dt; if (e.br > .085) { e.br = 0; const ice = ty === 14; this.shoot(e, ice ? 7 : 6, e.x + e.f * (ice ? 150 : 300), e.z, ice ? 130 : 95, e.f * (ice ? 470 : 540), Math.sin(e.t * (ice ? 7 : 9)) * (ice ? 80 : 110), D.dmg * .6); S.R[S.R.length - 1].l = 1.5; } }
+      e.t += dt / e.T; if (e.t >= 1) { e.st = 0; e.t = 0; e.cd = D.cd * rnd(.7, 1.2); } return;
     }
-    e.cd -= dt; e.f = dx > 0 ? 1 : -1; const keep = e.ty === 10 ? 160 : e.ty === 11 ? 420 : 240, ax = q.x - e.f * keep - e.x, l = Math.hypot(ax, dz);
+    e.cd -= dt; e.f = dx > 0 ? 1 : -1; const keep = { 10: 160, 13: 190, 11: 430, 14: 190, 12: 290 }[ty], ed = ty === 12 ? 220 : 110, ax = q.x - e.f * keep - e.x, l = Math.hypot(ax, dz);
     if (l > 16) { e.x += ax / l * D.spd * sl * dt; e.z += dz / l * D.spd * .8 * sl * dt; e.st = 1; } else e.st = 0;
-    e.x = clamp(e.x, S.cam + 110, S.cam + 1170); e.z = clamp(e.z, 0, ZMAX);
+    e.x = clamp(e.x, S.cam + ed, S.cam + VW - ed); e.z = clamp(e.z, 0, ZMAX);
     if (e.cd <= 0) {
       const near = Math.abs(dx) < D.rng && Math.abs(dz) < 60; e.st = 8; e.t = 0; e.T = D.wind; e.seq++;
-      if (e.ty === 10) { e.mv = e.seq % 4 === 3 ? 2 : near ? 0 : 1; if (e.mv === 1) e.T = .85; }
-      if (e.ty === 11) e.mv = [0, 1, 3, 0, 2, 1, 3][e.seq % 7];
-      if (e.ty === 12) { e.mv = e.seq % 5 === 0 ? 3 : e.seq % 2 ? 1 : near ? 0 : 2; if (e.mv === 1) e.T = 1; }
+      if (brute) { e.mv = e.seq % 4 === 3 ? 2 : near ? 0 : 1; if (e.mv === 1) e.T = .85; }
+      if (ty === 11) e.mv = [0, 1, 3, 0, 2, 1, 3][e.seq % 7];
+      if (ty === 14) { e.mv = e.seq % 4 === 0 ? 2 : e.seq % 3 === 1 ? 1 : near ? 0 : 1; if (e.mv === 1) e.T = .95; }
+      if (ty === 12) { e.mv = e.seq % 5 === 0 ? 3 : e.seq % 2 ? 1 : near ? 0 : 2; if (e.mv === 1) e.T = 1; }
     }
   },
   stepR(dt) {

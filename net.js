@@ -58,22 +58,22 @@ const Net = {
   },
   encode() {
     const S = Sim.S, r = Math.round, b = S.E.find(e => FOE[e.ty].boss && e.st !== 5);
-    const s = { n: Math.round(performance.now()), q: ++this.seq, m: S.mode, g: S.stage, e: S.enc, c: +S.cam.toFixed(1), k: S.fight, lv: S.lv, xp: r(S.xp), tm: +S.tm.toFixed(1), sv: Sim.useSave ? Sim.save.stage : -1, sx: Sim.save?.stage ?? -1,
+    const s = { n: Math.round(performance.now()), q: ++this.seq, m: S.mode, g: S.stage, e: S.enc, c: +S.cam.toFixed(1), k: S.fight, lv: S.lv, xp: r(S.xp), tm: +S.tm.toFixed(1), sv: Sim.useSave && Sim.save ? 1 : -1, sx: Sim.save ? Sim.save.stage * 10 + Sim.save.enc : -1,
       P: S.P.map(p => [p.id, p.role, p.rd, r(p.x), r(p.z), r(p.y), p.f, p.st, r(p.t * 100), r(p.hp), r(p.mhp), r(p.mp), p.pkn, p.pend, p.ch, p.sk.join(''), p.gear.flat(), p.away, r(p.resp * 10), p.kills, r(p.dmg), p.hit > 0 ? 1 : 0, p.inv > 0 ? 1 : 0]),
-      E: S.E.map(e => [e.id, e.ty, r(e.x), r(e.z), r(e.y), e.f, e.st, r(Math.min(1, e.t) * 100), r(Math.max(0, e.hp / e.mhp) * 100), e.hit > 0 ? 1 : 0, e.slow > 0 ? 1 : 0, e.mv]),
+      E: S.E.map(e => [e.id, e.ty, r(e.x), r(e.z), r(e.y), e.f, e.st, r(Math.min(1, e.t) * 100), r(Math.max(0, e.hp / e.mhp) * 100), e.hit > 0 ? 1 : 0, e.slow > 0 ? 1 : 0, e.mv, e.el]),
       R: S.R.slice(-24).map(q => [q.id, q.k, r(q.x), r(q.z), r(q.y), r(q.vx), r(q.vz)]), D: S.D.map(d => [d.id, d.k, d.r, r(d.x), r(d.z), r(Math.min(3, d.t) * 100), d.pw]),
-      Z: S.Z.map(z => [z.id, r(z.x), r(z.z), r(z.r), r(z.t * 100), z.mine ? 1 : 0]), F: S.F.slice(-12).map(f => f.slice(0, 6)) };
+      Z: S.Z.map(z => [z.id, r(z.x), r(z.z), r(z.r), r(z.t * 100), z.mine ? 1 : 0, z.k || 0]), F: S.F.slice(-12).map(f => f.slice(0, 6)) };
     if (JSON.stringify(s).length > 3100) for (const k of ['F', 'R', 'D', 'Z']) s[k] = s[k].slice(-6); return s;
   },
   decode(s) {
     const A = k => arr(s[k]).filter(Array.isArray), n = (a, i) => num(a[i]);
     return { mode: String(s.m), stage: clamp(num(s.g) | 0, 0, LAST), enc: num(s.e) | 0, cam: num(s.c), fight: num(s.k), lv: num(s.lv, 1), xp: num(s.xp), tm: num(s.tm), sv: num(s.sv), sx: num(s.sx),
       P: A('P').slice(0, 4).map(a => ({ id: String(a[0]), role: clamp(n(a, 1) | 0, -1, 3), rd: n(a, 2), x: n(a, 3), z: n(a, 4), y: n(a, 5), f: n(a, 6) < 0 ? -1 : 1, st: n(a, 7), t: n(a, 8) / 100, hp: n(a, 9), mhp: n(a, 10) || 1, mp: n(a, 11), pkn: n(a, 12), pend: n(a, 13), ch: arr(a[14]).map(v => clamp(num(v) | 0, 0, 8)), sk: [...String(a[15]).padEnd(9, '0').slice(0, 9)].map(v => num(v)), gear: [0, 1, 2].map(i => [clamp(num(arr(a[16])[i * 2]) | 0, 0, 3), num(arr(a[16])[i * 2 + 1])]), away: n(a, 17), resp: n(a, 18) / 10, kills: n(a, 19), dmg: n(a, 20), hit: n(a, 21), inv: n(a, 22) })),
-      E: A('E').filter(a => FOE[a[1]]).map(a => ({ id: n(a, 0), ty: n(a, 1), x: n(a, 2), z: n(a, 3), y: n(a, 4), f: n(a, 5) < 0 ? -1 : 1, st: n(a, 6), t: n(a, 7) / 100, hp: n(a, 8) / 100, hit: n(a, 9), slow: n(a, 10), mv: n(a, 11) })),
+      E: A('E').filter(a => FOE[a[1]]).map(a => ({ id: n(a, 0), ty: n(a, 1), x: n(a, 2), z: n(a, 3), y: n(a, 4), f: n(a, 5) < 0 ? -1 : 1, st: n(a, 6), t: n(a, 7) / 100, hp: n(a, 8) / 100, hit: n(a, 9), slow: n(a, 10), mv: n(a, 11), el: n(a, 12) })),
       R: A('R').map(a => ({ id: n(a, 0), k: n(a, 1), x: n(a, 2), z: n(a, 3), y: n(a, 4), vx: n(a, 5), vz: n(a, 6) })), D: A('D').map(a => ({ id: n(a, 0), k: clamp(n(a, 1) | 0, 0, 4), r: clamp(n(a, 2) | 0, 0, 3), x: n(a, 3), z: n(a, 4), t: n(a, 5) / 100, pw: n(a, 6) })),
-      Z: A('Z').map(a => ({ id: n(a, 0), x: n(a, 1), z: n(a, 2), r: Math.abs(n(a, 3)), t: n(a, 4) / 100, mine: n(a, 5) })), F: A('F').map(a => a.map(v => num(v))) };
+      Z: A('Z').map(a => ({ id: n(a, 0), x: n(a, 1), z: n(a, 2), r: Math.abs(n(a, 3)), t: n(a, 4) / 100, mine: n(a, 5), k: n(a, 6) })), F: A('F').map(a => a.map(v => num(v))) };
   },
-  hostView() { const S = Sim.S; return { ...S, sv: Sim.useSave ? Sim.save.stage : -1, sx: Sim.save?.stage ?? -1, E: S.E.map(e => ({ ...e, hp: e.hp / e.mhp })) }; },
+  hostView() { const S = Sim.S; return { ...S, sv: Sim.useSave && Sim.save ? 1 : -1, sx: Sim.save ? Sim.save.stage * 10 + Sim.save.enc : -1, E: S.E.map(e => ({ ...e, hp: e.hp / e.mhp })) }; },
   view(now) {
     if (this.host) return this.hostView(); const q = this.snaps; if (!q.length) return this.last; const at = now - (this.off || 0) - (42 + clamp(this.jit * 1.3, 8, 150)); let i = q.length - 1; while (i > 0 && q[i - 1].at > at) i--;
     const b = q[i], a = q[i - 1]; if (!a || b.at - a.at > 400 || at - b.at > 400) return { ...b.v, F: q[q.length - 1].v.F }; const kk = (at - a.at) / (b.at - a.at), k = clamp(kk, 0, 1), kx = clamp(kk, 0, 2), lp = (x, y) => x + (y - x) * k, lx = (x, y) => x + (y - x) * kx;
@@ -83,6 +83,6 @@ const Net = {
   restore(v) {
     const S = Sim.S = newState(); Object.assign(S, { stage: v.stage, lv: v.lv, xp: v.xp, fs: UI.fxSeen + 1 });
     S.P = v.P.map(o => Object.assign(newPlayer(o.id), { role: o.role, rd: o.rd, sk: o.sk, gear: o.gear, kills: o.kills, dmg: o.dmg, pend: o.pend, pkn: o.pkn }));
-    if (v.mode === 'lobby' || v.mode === 'win') { for (const p of S.P) p.rd = 0; return; } Sim.enter(v.mode === 'clear' ? 0 : v.enc); if (v.mode === 'clear') S.stage = Math.min(LAST, S.stage + 1); if (S.P.some(p => p.pend > 0)) Sim.levelMode();
+    if (v.mode === 'lobby' || v.mode === 'win') { for (const p of S.P) p.rd = 0; return; } if (v.mode === 'clear') S.stage = Math.min(LAST, S.stage + 1); Sim.enter(v.mode === 'clear' ? 0 : v.enc); if (S.P.some(p => p.pend > 0)) Sim.levelMode();
   },
 };

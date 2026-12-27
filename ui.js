@@ -111,9 +111,34 @@ const padPrev = {}; let padErr = false;
 // 크롬은 조이콘 왼쪽과 오른쪽을 'Joy-Con L+R' 하나로 합칩니다. 하나씩 옆으로 쥐고 쓰도록 다시 둘로 나눕니다
 let joySplit = true, joyPair = false; try { joySplit = localStorage.getItem('emberJoy') !== '1'; } catch { }
 const OFFB = { pressed: false, value: 0 }, half = (g, off, x, y, map) => ({ index: g.index + off, mapping: 'standard', axes: [x || 0, y || 0], buttons: map.map(i => i < 0 ? OFFB : g.buttons[i] || OFFB) });
+// 크롬의 패드 기능이 놓치는 조이콘을 직접 읽습니다(WebHID). 하나라도 직접 연결하면 조이콘은 모두 이쪽으로만 받습니다
+const Joy = {
+  L: [], n: 0,
+  add(d) {
+    if (d.vendorId !== 0x57e || (d.productId !== 0x2006 && d.productId !== 0x2007) || this.L.some(q => q.d === d)) return; const q = { d, left: d.productId === 0x2006, index: 300 + this.n++, ax: [0, 0], b: Array(10).fill(false), c: null, full: false, seq: 0, seen: 0 }; this.L.push(q);
+    d.addEventListener('inputreport', e => this.read(q, e.reportId, e.data)); (d.opened ? Promise.resolve() : d.open()).then(() => this.wake(q)).catch(() => { this.L = this.L.filter(v => v !== q); });
+  },
+  send(q, sub, arg) { return q.d.sendReport(1, new Uint8Array([q.seq++ & 15, 0, 1, 64, 64, 0, 1, 64, 64, sub, arg])).catch(() => { }); },
+  // 자세한 신호(60Hz)로 바꿔 달라고 요청. 답이 올 때까지 몇 번 더 보냄
+  async wake(q) { for (let i = 0; i < 6 && !q.full && this.L.includes(q); i++) { await this.send(q, 3, 0x30); await new Promise(r => setTimeout(r, 700)); } this.send(q, 0x30, 1 << this.L.indexOf(q) % 4); },
+  read(q, id, v) {
+    q.seen = performance.now();
+    if (id === 0x30 && v.byteLength > 10) {
+      q.full = true; const k = v.getUint8(q.left ? 4 : 2), m = v.getUint8(3), o = q.left ? 5 : 8, a = v.getUint8(o), b = v.getUint8(o + 1), e = v.getUint8(o + 2), x = a | (b & 15) << 8, y = b >> 4 | e << 4; if (!q.c) { if (!x && !y) return; q.c = [x, y].map(n => n > 1500 && n < 2600 ? n : 2048); }
+      const f = n => Math.abs(n) < .15 ? 0 : clamp(n, -1, 1), X = f((x - q.c[0]) / 1150), Y = f((y - q.c[1]) / 1150); q.ax = q.left ? [-Y, -X] : [Y, X];
+      q.b = (q.left ? [8, 1, 2, 4, 32, 16, 128, 0, 64] : [8, 2, 4, 1, 32, 16, 0, 128, 64]).map(z => !!(k & z)); q.b[9] = !!(m & (q.left ? 1 : 2));
+    } else if (id === 0x3f && !q.full && v.byteLength > 2) {
+      const k = v.getUint8(0), m = v.getUint8(1), h = v.getUint8(2); q.b = [k & 1, k & 2, k & 4, k & 8, k & 16, k & 32, q.left && m & 128, !q.left && m & 128, m & 64, m & 3].map(Boolean); const t = h * Math.PI / 4; q.ax = h < 8 ? [Math.sin(t), -Math.cos(t)] : [0, 0];
+    }
+  },
+  pads() { return this.L.map(q => ({ index: q.index, mapping: 'standard', axes: q.ax, buttons: q.b.map(p => ({ pressed: p, value: +p })) })); },
+  async ask() { try { for (const d of await navigator.hid.requestDevice({ filters: [{ vendorId: 0x57e, productId: 0x2006 }, { vendorId: 0x57e, productId: 0x2007 }] })) this.add(d); } catch { } },
+};
+if (navigator.hid) { navigator.hid.getDevices().then(L => L.forEach(d => Joy.add(d))).catch(() => { }); navigator.hid.addEventListener('connect', e => Joy.add(e.device)); navigator.hid.addEventListener('disconnect', e => { Joy.L = Joy.L.filter(q => q.d !== e.device); }); }
+$('bHid').onclick = () => { $('bHid').blur(); Joy.ask(); };
 function padList() {
-  const o = []; joyPair = false; for (const g of navigator.getGamepads?.() || []) {
-    if (!g || g.connected === false) continue; if (!/joy-?con.*l\s*\+\s*r/i.test(g.id || '')) { o.push(g); continue; } joyPair = true; if (!joySplit) { o.push(g); continue; }
+  const o = Joy.pads(); joyPair = false; for (const g of navigator.getGamepads?.() || []) {
+    if (!g || g.connected === false || Joy.L.length && /joy-?con/i.test(g.id || '')) continue; if (!/joy-?con.*l\s*\+\s*r/i.test(g.id || '')) { o.push(g); continue; } joyPair = true; if (!joySplit) { o.push(g); continue; }
     o.push(half(g, 100, g.axes[1], -g.axes[0], [14, 13, 12, 15, 18, 19, 6, -1, 4, 8]), half(g, 200, -g.axes[3], g.axes[2], [1, 3, 0, 2, 20, 21, -1, 7, 5, 9]));
   } return o;
 }
@@ -161,7 +186,7 @@ function lobbyUI(V, now) {
 function joinUI(lob) {
   const L = me.filter(l => l.pad >= 0 && inLobby(l) && (l.k || !lob)), full = UI.V?.P.filter(p => p.rd && !p.away).length >= MAXP; show($('join'), !lob && L.length > 0);
   if (!lob && L.length) { const h = L.map(l => full ? `패드 ${me.indexOf(l) + 1}: 네 자리가 모두 찼어요` : `패드 ${me.indexOf(l) + 1}: ${l.r >= 0 ? ROLES[l.r].n : '영웅 고르기'}`).join('   '); txt($('join').children[0], h); txt($('join').children[1], full ? '' : '스틱 좌우로 영웅을 고르고, 아무 버튼이나 누르면 합류해요'); }
-  show($('bJoy'), joyPair); txt($('bJoy'), joySplit ? '조이콘: 하나씩 쓰기' : '조이콘: 한 쌍으로 쓰기'); let n = 0; try { n = padList().length; } catch { } const u = me.filter(l => l.pad >= 0).length; txt($('padN'), n ? `패드 ${n}개 인식됨, ${u}개 참가${n > u ? '. 참가하지 않은 패드는 버튼을 한 번 누르세요' : ''}` : '');
+  show($('bJoy'), joyPair); show($('bHid'), !!navigator.hid && !UI.coarse); txt($('bHid'), Joy.L.length ? `조이콘 직접 연결: ${Joy.L.length}개, 더 추가` : '조이콘 직접 연결'); txt($('bJoy'), joySplit ? '조이콘: 하나씩 쓰기' : '조이콘: 한 쌍으로 쓰기'); let n = 0; try { n = padList().length; } catch { } const u = me.filter(l => l.pad >= 0).length; txt($('padN'), n ? `패드 ${n}개 인식됨, ${u}개 참가${n > u ? '. 참가하지 않은 패드는 버튼을 한 번 누르세요' : ''}` : '');
 }
 let sayT = 0; function say(s, d = 2.2) { txt($('say'), s); $('say').classList.add('on'); sayT = d; }
 function toast(s) { const p = document.createElement('p'); p.textContent = s; $('toast').append(p); while ($('toast').children.length > 3) $('toast').firstChild.remove(); setTimeout(() => p.remove(), 3200); }

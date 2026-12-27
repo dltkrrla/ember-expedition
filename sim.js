@@ -207,13 +207,13 @@ const Sim = {
     if (p.st === 5) { p.t = Math.min(1, p.t + dt * 2); p.y = Math.max(0, p.y - 500 * dt); p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); if ((p.resp -= dt) <= 0) { p.st = 0; p.hp = p.mhp * .45; p.inv = 2; this.fx(12, p.x, p.z); } return; }
     p.mp = Math.min(100, p.mp + s.reg * dt); p.spw = Math.max(0, (p.spw || 0) - dt);
     const l = Math.hypot(p.inX, p.inZ), k = l > 1 ? 1 / l : 1; let mx = p.inX * k, mz = p.inZ * k;
-    if (p.st === 6) { p.x += p.rf * 620 * dt; p.z += mz * 150 * dt; }
+    if (p.st === 6) { p.x += p.rf * 620 * dt; p.z += mz * 150 * dt; } if (p.slam === 2) p.x += p.f * 260 * dt;
     else if (p.st !== 4) {
       const m = p.st === 2 ? (p.role === 1 || p.role === 3 ? .4 : .22) : p.st === 3 ? .1 : 1;
       p.x += mx * s.spd * m * dt; p.z += mz * s.spd * .72 * m * dt;
       if (p.st < 2) { if (Math.abs(mx) > .15) p.f = mx > 0 ? 1 : -1; p.st = l > .15 ? 1 : 0; }
     }
-    if (p.y > 0 || p.vy > 0) { p.vy -= 1750 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; if (p.slam) { p.slam = 0; this.slam(p, s); } } }
+    if (p.y > 0 || p.vy > 0) { p.vy -= 1750 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; if (p.slam) { const h = p.slam === 2; p.slam = 0; this.slam(p, s, h); } } }
     if (p.st >= 2) {
       const o = p.t; if (p.fz > 0) p.fz -= dt; else p.t += dt / p.T;
       if (p.st === 2 && o < .4 && p.t >= .4 && !p.slam) this.strike(p, s);
@@ -222,7 +222,8 @@ const Sim = {
     }
     if (p.buf && (p.st < 2 || (p.st === 6 && p.buf === 1))) {
       const b = p.buf; p.buf = 0;
-      if (b === 1 && p.st === 6) { p.rush = 1; p.st = 2; p.t = 0; p.T = .42; p.f = p.rf; p.combo = 0; p.cbt = 0; }
+      if (b === 1 && p.st === 6 && p.y > 2) { p.st = 2; p.t = 0; p.T = .55; p.slam = 2; p.vy = Math.min(p.vy, -1000); p.combo = 0; p.cbt = 0; }
+      else if (b === 1 && p.st === 6) { p.rush = 1; p.st = 2; p.t = 0; p.T = .42; p.f = p.rf; p.combo = 0; p.cbt = 0; }
       else if (b === 1 && p.y > 2) { p.st = 2; p.t = 0; p.T = .5; p.slam = 1; p.vy = Math.min(p.vy, -950); }
       else if (b === 1) { p.st = 2; p.t = 0; p.T = ROLES[p.role].cd / s.as; p.combo = p.cbt > 0 ? (p.combo + 1) % 3 : 0; p.cbt = p.T + .5; if (Math.abs(p.inX) > .3) p.f = p.inX > 0 ? 1 : -1; }
       if (b === 2 && p.y === 0) { p.vy = 760; p.y = 1; }
@@ -231,8 +232,8 @@ const Sim = {
     }
     p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); p.z = clamp(p.z, 0, ZMAX);
   },
-  slam(p, s) { // 공중 내리찍기: 착지하면 주변을 흔듭니다
-    this.fx(7, p.x, p.z, 0, 175 + 2000); this.area(p.x, p.z, 175, s.dm * 1.9, p, .5);
+  slam(p, s, heavy) { // 공중 내리찍기: 착지하면 주변을 흔듭니다. heavy면 구르다 뛰어든 천둥 강습
+    const r = heavy ? 270 : 175; this.fx(7, p.x, p.z, 0, r + 2000); this.area(p.x, p.z, r, s.dm * (heavy ? 3.4 : 1.9), p, heavy ? 1 : .5);
   },
   strike(p, s) {
     if (p.rush) { // 구르기 공격: 앞으로 돌진하며 베기

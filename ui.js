@@ -29,8 +29,30 @@ const Snd = {
   fx(k, a) { if (k < 2) { this.noise(.09, k ? 3200 : 1800, .12); if (k) this.tone(520, 180, .12, 'square', .05); } if (k === 2) { this.noise(a > 1 ? 1.2 : .3, 900, a > 1 ? .4 : .14); this.tone(180, 40, a > 1 ? 1 : .25, 'sawtooth', .07); } if (k === 3) { this.tone(140, 620, .3, 'sawtooth', .07); this.noise(.45, 1500, .2); } if (k === 4) this.tone(220, 90, .18, 'sawtooth', .08); if (k === 5) { this.tone(660, 670, .08, 'triangle', .1); this.tone(990, 1000, .14, 'triangle', .1, .08); } if (k === 6) [392, 523, 659, 784].forEach((f, i) => this.tone(f, f, .3, 'triangle', .1, i * .09)); if (k === 7) this.noise(.35, 700, .22); if (k === 13) { this.noise(.16, 1300, .2); this.tone(150, 60, .1, 'square', .05); } if (k === 8) this.tone(a === 1 ? 880 : 420, a === 1 ? 300 : 190, .12, 'triangle', .06); if (k === 9) this.noise(.1, 1100, .05); if (k === 11) { this.tone(95, 42, 1.4, 'sawtooth', .16); this.noise(1.2, 500, .2); } if (k === 12) this.tone(440, 880, .3, 'sine', .08); },
   music(boss) { const c = this.c; if (!c || this.off || c.state !== 'running') return; const bt = boss ? .17 : .27; if (this.next < c.currentTime) this.next = c.currentTime + .05; while (this.next < c.currentTime + .4) { const i = this.step++, at = this.next - c.currentTime, bar = (i >> 4) % 4, root = [110, 87.31, 98, 82.41][bar] * [1, .89, .84, 1.06, .94][UI.V?.stage || 0], m = [1, 1.5, 2, 2.378, 3, 2.378, 2, 1.5][i % 8]; if (i % 16 === 0) for (const [k, v] of [[1, .05], [1.5, .028], [2, .03], [2.378, .018]]) { this.note(root * k * .997, at, bt * 17, v, bt * 4); this.note(root * k * 1.003, at, bt * 17, v, bt * 4); } if (i % (boss ? 1 : 2) === 0) this.note(root * m, at, bt * 3, boss ? .04 : .05, .02, 'triangle'); if (boss && i % 4 === 0) this.tone(90, 38, .2, 'sine', .15, at); this.next += bt; } },
 };
-$('bSnd').onclick = () => { Snd.off = !Snd.off; txt($('bSnd'), Snd.off ? '소리 켬' : '소리 끔'); };
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => Snd.wake(), { passive: true });
+// 오케스트라 배경음악: 0 전투, 1 보스, 2 흑룡. 불러오지 못하면 Snd.music의 기본 음악으로 대신합니다
+const SONGS = ['04aa47bf-937a-4d8b-b325-2eeccaf2de8d', 'fd45f491-5522-4fd9-98bb-dca039c1e08e', '27fdbc29-8b14-40c6-8204-fbaf1d10681a'].map(k => 'https://ai-music-tracks.s3.us-east-1.amazonaws.com/ed229504-ef71-41b6-b78b-a59b5f226601/' + k + '.mp3');
+const Song = {
+  el: null, g: null, cur: -1, want: 0, v: 0, cors: true, dead: false, mute: false,
+  make() {
+    const a = new Audio(); if (this.cors) a.crossOrigin = 'anonymous'; a.loop = true; a.preload = 'auto'; this.el = a; this.g = null; this.cur = -1;
+    a.onerror = () => { if (this.el !== a) return; if (this.cors) { this.cors = false; this.make(); this.load(this.want); } else this.dead = true; }; return a;
+  },
+  load(i) { this.cur = i; this.v = 0; this.el.src = SONGS[i]; this.set(); this.play(); },
+  play() { if (this.el?.src && this.el.paused && !this.mute && !Snd.off && !document.hidden) this.el.play().catch(() => { }); },
+  set() { const v = this.v * .5; if (this.cors && Snd.c && !this.g) try { const n = Snd.c.createMediaElementSource(this.el); this.g = Snd.c.createGain(); n.connect(this.g).connect(Snd.c.destination); } catch { } if (this.g) this.g.gain.value = v; else this.el.volume = v; },
+  wake() { if (this.dead) return; if (!this.el) this.make(); if (this.cur < 0) this.load(this.want); else this.play(); },
+  // 돌려주는 값이 true면 기본 음악이 필요 없다는 뜻
+  tick(want, loud, dt) {
+    this.want = want; if (this.dead) return false; if (!this.el || this.cur < 0) return true; const on = !this.mute && !Snd.off; if (!on) { if (!this.el.paused) this.el.pause(); return true; }
+    const go = want === this.cur ? loud : 0; this.v += clamp(go - this.v, -dt * 1.4, dt * .8); if (want !== this.cur && this.v <= .01) this.load(want); this.set(); return true;
+  },
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) Song.el?.pause(); else Song.play(); });
+// 소리 버튼: 전부, 효과음만, 끔
+let sndM = 0; try { sndM = clamp(+localStorage.getItem('emberSnd') | 0, 0, 2); } catch { }
+const setSnd = m => { sndM = m; Snd.off = m === 2; Song.mute = m > 0; txt($('bSnd'), ['소리 전부', '효과음만', '소리 끔'][m]); try { localStorage.setItem('emberSnd', m); } catch { } };
+setSnd(sndM); $('bSnd').onclick = () => { setSnd((sndM + 1) % 3); Song.wake(); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { Snd.wake(); Song.wake(); }, { passive: true });
 
 // ---------- 입력 ----------
 const keys = new Set(), KEY = { KeyJ: 'a', KeyK: 'j', KeyL: 's', ShiftLeft: 'd', ShiftRight: 'd', Semicolon: 'd', KeyZ: 'a', KeyX: 'j', KeyC: 's', KeyV: 'd' }, DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
@@ -49,7 +71,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 // 로비와 스킬 선택에서는 같은 버튼이 메뉴 조작이 됩니다
 const inLobby = l => { const p = pOf(l), V = UI.V; return !p || !p.rd || V?.mode === 'lobby'; };
 function press(l, b) {
-  Snd.wake(); const p = pOf(l), V = UI.V;
+  Snd.wake(); Song.wake(); const p = pOf(l), V = UI.V;
   if (UI.bag) { if (b === 'j') UI.bag = false; return; }
   if (V?.mode === 'level' && p?.pend > 0) { if (b === 'a' || b === 'j') l.pk = [p.pkn, l.sel]; return; }
   if (inLobby(l)) { if (b === 'a' || b === 'j') { if (l.r < 0) nav(l, 1); else ready(l, true); } else if (b === 'd') ready(l, false); return; }
@@ -147,7 +169,7 @@ function frame(now) {
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#160e0e'; cx.fillRect(0, 0, cv.width, cv.height);
   const ox = UI.short ? (cv.width - VW * sc) / 2 : 0, oy = 0; cx.setTransform(sc, 0, 0, sc, ox, oy); cx.save(); cx.beginPath(); cx.rect(0, 0, VW, H); cx.clip(); if (!artReady()) { cx.restore(); if (lob) lobbyUI(V, now); return; } const vis = V.mode === 'lobby' ? { ...V, cam: now * .012, E: [], P: [], D: [], R: [], Z: [], B: [], stage: 0, fight: 1 } : V; render(cx, vis, H, now / 1000, dt, me.map(idOf)); cx.restore();
   if (lob) lobbyUI(V, now); if ((hudT -= dt) <= 0) { hudT = .08; if (!lob) hud(V); pickUI(lob ? { mode: '' } : V); bagUI(); endUI(V); }
-  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); Snd.music(UI.boss && V.mode === 'play');
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const bs = V.mode === 'play' && UI.boss ? V.E.some(e => e.ty === 12) ? 2 : 1 : 0; if (!Song.tick(bs, V.mode === 'play' ? 1 : .55, dt) && !Song.mute) Snd.music(bs > 0);
 }
 const rm = $('room');
 $('rMake').onclick = () => Party.go(''); $('rJoin').onclick = () => { const v = $('rCode').value.replace(/\D/g, ''); if (v.length === 5) Party.go(v); else Party.err = '방 번호 5자리를 넣어 주세요.'; };

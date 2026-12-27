@@ -159,7 +159,7 @@ function pads(now) {
 function gather() { let x = joyV[0], z = joyV[1]; for (const k of keys) { x += DIR[k][0]; z += DIR[k][1]; } for (const l of me) { l.x = clamp((l.px || 0) + (l.k === 0 ? x : 0), -1, 1); l.z = clamp((l.pz || 0) + (l.k === 0 ? z : 0), -1, 1); if (UI.bag && l.k === 0) l.x = l.z = 0; } }
 
 // ---------- 로비 ----------
-$('cards').innerHTML = ROLES.map((r, i) => `<button class="hero" id="h${i}"><canvas></canvas><span><h2>${r.n}</h2><small>${r.d}<br>필살기: ${r.sp} (다시 누르면 ${r.sp2})</small><em></em></span></button>`).join('');
+$('cards').innerHTML = ROLES.map((r, i) => `<button class="hero" id="h${i}"><canvas></canvas><span><h2>${r.n}</h2><small>${r.d}<br>필살기: ${r.sp} (다시 누르면 ${r.sp2})<br>점프 중 공격: 내리찍기 · 구르기 중 공격: 돌진 베기</small><em></em></span></button>`).join('');
 const cards = ROLES.map((_, i) => { const b = $('h' + i); b.onclick = () => { const l = me[0]; if (!l.rd && !taken(i, l)) l.r = i; b.blur(); }; return { b, cv: b.querySelector('canvas'), em: b.querySelector('em') }; });
 $('bReady').onclick = () => { const l = me[0]; if (l.pad < 0) l.hand = 1; ready(l, !l.rd); $('bReady').blur(); };
 $('bSave').onclick = () => { if (Net.host) Sim.useSave = !Sim.useSave; };

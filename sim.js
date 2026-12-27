@@ -213,23 +213,34 @@ const Sim = {
       p.x += mx * s.spd * m * dt; p.z += mz * s.spd * .72 * m * dt;
       if (p.st < 2) { if (Math.abs(mx) > .15) p.f = mx > 0 ? 1 : -1; p.st = l > .15 ? 1 : 0; }
     }
-    if (p.y > 0 || p.vy > 0) { p.vy -= 1750 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; } }
+    if (p.y > 0 || p.vy > 0) { p.vy -= 1750 * dt; p.y += p.vy * dt; if (p.y <= 0) { p.y = 0; p.vy = 0; if (p.slam) { p.slam = 0; this.slam(p, s); } } }
     if (p.st >= 2) {
       const o = p.t; if (p.fz > 0) p.fz -= dt; else p.t += dt / p.T;
-      if (p.st === 2 && o < .4 && p.t >= .4) this.strike(p, s);
+      if (p.st === 2 && o < .4 && p.t >= .4 && !p.slam) this.strike(p, s);
       if (p.st === 3 && o < .45 && p.t >= .45) { this.special(p, s, p.sl === 2); p.spw = p.sl === 2 ? 0 : 1.2; }
       if (p.t >= 1) { p.st = 0; p.t = 0; }
     }
-    if (p.st < 2 && p.buf) {
+    if (p.buf && (p.st < 2 || (p.st === 6 && p.buf === 1))) {
       const b = p.buf; p.buf = 0;
-      if (b === 1) { p.st = 2; p.t = 0; p.T = ROLES[p.role].cd / s.as; p.combo = p.cbt > 0 ? (p.combo + 1) % 3 : 0; p.cbt = p.T + .5; if (Math.abs(p.inX) > .3) p.f = p.inX > 0 ? 1 : -1; }
+      if (b === 1 && p.st === 6) { p.rush = 1; p.st = 2; p.t = 0; p.T = .42; p.f = p.rf; p.combo = 0; p.cbt = 0; }
+      else if (b === 1 && p.y > 2) { p.st = 2; p.t = 0; p.T = .5; p.slam = 1; p.vy = Math.min(p.vy, -950); }
+      else if (b === 1) { p.st = 2; p.t = 0; p.T = ROLES[p.role].cd / s.as; p.combo = p.cbt > 0 ? (p.combo + 1) % 3 : 0; p.cbt = p.T + .5; if (Math.abs(p.inX) > .3) p.f = p.inX > 0 ? 1 : -1; }
       if (b === 2 && p.y === 0) { p.vy = 760; p.y = 1; }
       if (b === 3) { const two = p.spw > 0 && p.mp >= 60; if (two || p.mp >= 40) { p.mp -= two ? 60 : 40; p.st = 3; p.t = 0; p.T = two ? .8 : .62; p.inv = Math.max(p.inv, .5); p.sl = two ? 2 : 1; p.spw = 0; } }
       if (b === 4 && p.rcd <= 0) { p.st = 6; p.t = 0; p.T = .34; p.rf = Math.abs(p.inX) > .2 ? Math.sign(p.inX) : p.f; p.f = p.rf; p.inv = Math.max(p.inv, .36); p.rcd = .8; }
     }
     p.x = clamp(p.x, S.cam + 40, S.cam + VW - 40); p.z = clamp(p.z, 0, ZMAX);
   },
+  slam(p, s) { // 공중 내리찍기: 착지하면 주변을 흔듭니다
+    this.fx(7, p.x, p.z, 0, 175 + 2000); this.area(p.x, p.z, 175, s.dm * 1.9, p, .5);
+  },
   strike(p, s) {
+    if (p.rush) { // 구르기 공격: 앞으로 돌진하며 베기
+      p.rush = 0; const x0 = p.x, S = this.S; p.x = clamp(p.x + p.f * 200, S.cam + 40, S.cam + VW - 40); this.fx(9, p.x + p.f * 50, p.z, p.y + 60, p.role);
+      for (const e of S.E) if (this.hitable(e) && (e.x - x0) * p.f > -30 && (e.x - x0) * p.f < 300 + FOE[e.ty].r && Math.abs(e.z - p.z) < 56 + FOE[e.ty].r * .3) this.hurtE(e, s.dm * 1.5, p, s, 1.8, .3);
+      for (const b of S.B) if ((b.x - x0) * p.f > -40 && (b.x - x0) * p.f < 320 && Math.abs(b.z - p.z) < 60) this.smash(b, 2, p.f);
+      return;
+    }
     const S = this.S, k = p.sk; this.fx(p.role === 1 || p.role === 3 ? 8 : 9, p.x + p.f * 50, p.z, p.y + 60, p.role);
     if (p.role === 0 || p.role === 2) {
       const third = p.role === 0 && p.combo === 2, rng = ROLES[p.role].rng * (p.role === 0 ? 1 + .2 * k[7] : 1);

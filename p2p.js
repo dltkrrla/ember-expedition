@@ -1,6 +1,13 @@
 // GitHub 같은 일반 웹에서 쓰는 접속: 기기끼리 WebRTC로 직접 연결합니다(PeerJS 신호 서버는 처음 연결할 때만 사용).
 // 방을 연 기기가 중계를 맡고, 그 기기가 나가면 남은 기기 중 하나가 다음 번호로 중계를 이어받습니다.
-const P2P_ID = 'jaetbul-expedition-', GENS = 5;
+const VER = 7; // 올릴 때마다 ver.json과 함께 하나씩 올립니다
+const P2P_ID = `jaetbul-v${VER}-`, GENS = 5; // 버전이 다른 기기끼리는 같은 방에 섞이지 않습니다
+// 새 버전이 올라왔으면 첫 화면에 있을 때 스스로 새로 엽니다
+async function checkVersion() {
+  if (window.claude?.use || document.hidden || !['', 'lobby'].includes(UI.mode)) return;
+  try { const v = (await (await fetch('ver.json?t=' + Date.now(), { cache: 'no-store' })).json()).v; const q = new URLSearchParams(location.search); if (v > VER && q.get('u') !== String(v)) { q.set('u', v); location.replace(location.pathname + '?' + q); } } catch { }
+}
+addEventListener('load', () => { checkVersion(); setInterval(checkVersion, 30000); }); document.addEventListener('visibilitychange', checkVersion);
 class P2PRoom {
   constructor(code) { this.code = code; this.id = Math.random().toString(36).slice(2, 12); this.map = new Map(); this.mine = {}; this.L = []; this.C = []; this.conns = new Map(); this.hub = null; this.isHub = false; this.gen = 0; this.up = false; this.dead = false; this.put(this.id, {}); this.timer = setInterval(() => this.watch(), 1000); document.addEventListener('visibilitychange', this.vis = () => { if (!document.hidden && this.isHub && !this.conns.size && this.had) this.rejoin(this.gen + 1); }); }
   put(id, pr) { this.map.set(id, { peer: id, sameTab: id === this.id, isMe: id === this.id, kind: 'viewer', guest: false, by: null, presence: pr, updatedAt: Date.now() }); this.fire(); }
@@ -48,7 +55,7 @@ const Party = {
       if (!window.Peer) await loadJs('vendor/peerjs.min.js'); let r;
       if (code) { r = new P2PRoom(code); let ok = await r.join(); for (let i = 0; !ok && auto && !r.seen && i < 3; i++) { try { await r.open(); ok = true; } catch (e) { if (e.type !== 'unavailable-id') throw e; await new Promise(q => setTimeout(q, 600)); ok = await r.join(); } } if (!ok) { const seen = r.seen; r.close(); throw { type: seen ? 'blocked' : 'none' }; } }
       else for (let i = 0; ; i++) { code = String(10000 + Math.random() * 90000 | 0); r = new P2PRoom(code); try { await r.open(); break; } catch (e) { r.close(); if (e.type !== 'unavailable-id' || i > 4) throw e; } }
-      this.room = r; this.code = code; this.state = 'in'; try { history.replaceState(null, '', '?room=' + code); } catch { } Net.attach(r);
+      this.room = r; this.code = code; this.state = 'in'; try { const q = new URLSearchParams(location.search); q.set('room', code); history.replaceState(null, '', '?' + q); } catch { } Net.attach(r);
     } catch (e) { this.state = 'idle'; this.err = e?.type === 'blocked' ? '방은 찾았는데 기기끼리 연결이 막혔어요. 모두 같은 와이파이에 연결한 뒤 다시 참가해 주세요.' : e?.type === 'none' ? '그 번호의 방을 찾지 못했어요. 번호를 확인하세요.' : '연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'; }
   },
   link() { return location.origin + location.pathname + '?room=' + this.code; },

@@ -52,7 +52,7 @@ input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0
 @media(max-width:640px){#cards{grid-template-columns:repeat(2,minmax(0,1fr))}.hero canvas{height:min(20vh,170px)}.bot button{flex:1}}
 @media(max-height:460px){.hero canvas{height:30vh}.hero small{display:none}.top{margin-bottom:6px}#lobby h1{font-size:30px}.bot{margin-top:8px}}
 </style>
-<section id="lobby" class="ov"><div><div class="top"><h1>잿불 원정대</h1><div style="display:flex;gap:8px;align-items:center"><claude-share></claude-share><div id="net"></div></div></div><div id="room" hidden><div id="rOut"><button id="rMake">새 방 만들기</button><span>또는</span><input id="rCode" inputmode="numeric" maxlength="5" placeholder="방 번호 5자리" aria-label="방 번호 5자리" autocomplete="off"><button id="rJoin">참가</button></div><div id="rIn" hidden><span>방 번호</span><b id="rNo"></b><button id="rShow">친구 초대</button></div><p id="rMsg" aria-live="polite"></p></div><div id="cards"></div>
+<section id="lobby" class="ov"><div><div class="top"><h1>잿불 원정대</h1><div style="display:flex;gap:8px;align-items:center"><claude-share></claude-share><div id="net"></div></div></div><div id="room" hidden><div id="rOut"><button id="rMake">새 방 만들기</button><span>또는</span><input id="rCode" inputmode="numeric" maxlength="5" placeholder="방 번호 5자리" aria-label="방 번호 5자리" autocomplete="off"><button id="rJoin">참가</button></div><div id="rIn" hidden><span>방 번호</span><b id="rNo"></b><button id="rShow">친구 초대</button></div><p id="rMsg" aria-live="polite"></p><small id="ver" style="margin-left:auto;font-size:13px;color:#c3b39b"></small></div><div id="cards"></div>
 <div class="bot"><button id="bReady" class="go" disabled>영웅을 고르세요</button><button id="bSave" hidden></button><p id="help"></p></div></div></section>
 <style>
 #pick,#bag,#end{background:#0c0707c7}#pick h2,#bag h2,#end h2,#inv h2{font-size:clamp(26px,4.6vw,42px);text-align:center;margin-bottom:4px}.ov .mid{text-align:center;color:var(--dim);margin-bottom:14px}
@@ -64,5 +64,5 @@ input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0
 <section id="bag" class="ov" hidden><div><h2 id="bgT"></h2><div id="bagIn"></div><div class="c"><button id="bClose">닫기</button></div></div></section>
 <section id="inv" class="ov" hidden><div><h2>방 번호 <span id="ivC"></span></h2><p class="mid">친구 패드의 카메라로 찍거나, 링크를 보내세요.</p><div id="ivQ"></div><input id="ivL" readonly aria-label="초대 링크"><div class="c"><button id="ivS" class="go">링크 보내기</button><button id="ivX">닫기</button></div></div></section>
 <section id="end" class="ov" hidden><div><h2 id="edT"></h2><p class="mid" id="edS"></p><div id="endIn"></div></div></section>
-<script src="sim.js?v=6"></script><script src="draw.js?v=6"></script><script src="p2p.js?v=6"></script><script src="net.js?v=6"></script><script src="ui.js?v=6"></script>
+<script src="sim.js?v=7"></script><script src="draw.js?v=7"></script><script src="p2p.js?v=7"></script><script src="net.js?v=7"></script><script src="ui.js?v=7"></script>
 </body></html>

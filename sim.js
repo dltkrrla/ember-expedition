@@ -60,7 +60,7 @@ function newPlayer(id) {
     gear: [[0, 0], [0, 0], [0, 0]], away: 0, resp: 0, kills: 0, dmg: 0, inv: 0, rcd: 0, combo: 0, cbt: 0, buf: 0, hit: 0, inX: 0, inZ: 0, last: null, seen: 0 };
 }
 function newState() {
-  return { mode: 'lobby', stage: 0, enc: 0, wave: 0, queue: [], fight: 0, cam: 0, lv: 1, xp: 0, tm: 0, P: [], E: [], R: [], D: [], Z: [], F: [], fs: 1, time: 0 };
+  return { mode: 'lobby', stage: 0, enc: 0, wave: 0, queue: [], fight: 0, cam: 0, lv: 1, xp: 0, tm: 0, P: [], E: [], R: [], D: [], Z: [], B: [], F: [], fs: 1, time: 0 };
 }
 // 난이도: 체력, 피해, 공격 간격, 물약 회복량, 부활 대기
 const DIFF = [{ n: '보통', hp: 1, dmg: 1, cd: 1, heal: .4, resp: 12 }, { n: '어려움', hp: 1.2, dmg: 1.45, cd: .78, heal: .32, resp: 15 }, { n: '지옥', hp: 1.45, dmg: 2, cd: .62, heal: .25, resp: 20 }];
@@ -85,10 +85,20 @@ const Sim = {
   },
   enter(enc) {
     const S = this.S;
-    Object.assign(S, { enc, wave: 0, fight: 0, queue: [], E: [], R: [], Z: [], D: [], mode: 'play', cam: enc ? lockX(enc) - 420 : 0 });
+    Object.assign(S, { enc, wave: 0, fight: 0, queue: [], E: [], R: [], Z: [], D: [], mode: 'play', cam: enc ? lockX(enc) - 420 : 0, B: this.props(S.stage, enc) });
     S.P.forEach((p, i) => { if (p.role >= 0) this.spawn(p, i); });
   },
   spawn(p, i = 0) { const s = this.stat(p); Object.assign(p, { x: this.S.cam + 180 + (i % 2) * 90, z: 40 + i * 42, y: 0, vy: 0, st: 0, t: 0, mhp: s.mhp, hp: s.mhp, mp: 100, inv: 1.5, resp: 0 }); },
+  // 부서지는 물건: 0 나무통, 1 상자, 2 항아리, 3 얼음 수정
+  props(st, enc) {
+    const K = [[0, 1, 0], [2, 1, 2], [0, 1, 2], [3, 3, 1], [2, 1, 2]][st], B = [];
+    for (let e = enc; e < 7; e++) for (let i = 0; i < 3; i++) B.push({ id: uid++, k: pickOne(K), x: lockX(e) + 130 + i * 380 + rnd(0, 250), z: Math.random() < .7 ? rnd(4, 26) : rnd(170, 192), hp: 2, hit: 0 });
+    return B;
+  },
+  smash(b, n, f = 1) {
+    if (b.hit > 0 || b.hp <= 0) return; b.hp -= n; b.hit = .12; this.fx(13, b.x, b.z, 0, (b.k + (b.hp > 0 ? 10 : 0)) * f || 20 * f); if (b.hp > 0) return;
+    const q = Math.random(), S = this.S; if (q < .17) S.D.push(this.drop(4, b.x, b.z)); else if (q < .36) S.D.push(this.drop(3, b.x, b.z)); else if (q < .46) { const d = this.drop(Math.random() * 3 | 0, b.x, b.z); d.r = Math.random() < .3 ? 1 : 0; d.pw = Math.round(rnd(5, 9) * (1 + d.r * .75) * (1 + S.stage * .45)); S.D.push(d); }
+  },
   levelMode() {
     const S = this.S; S.mode = 'level'; S.tm = 25;
     for (const p of S.P) if (p.pend > 0) this.deal(p);
@@ -139,9 +149,10 @@ const Sim = {
     if (S.up > 0 && (S.up -= dt) <= 0) { this.levelMode(); return; }
     for (const p of S.P) if (p.rd && !p.away) this.stepP(p, dt);
     for (const e of S.E) this.stepE(e, dt);
+    for (const b of S.B) if (b.hit > 0) b.hit -= dt; S.B = S.B.filter(b => b.hp > 0 && b.x > S.cam - 200);
     S.E = S.E.filter(e => !(e.st === 5 && e.t >= 1));
     this.stepR(dt);
-    for (const z of S.Z) { z.t += dt / z.T; if (z.t >= 1) { this.fx(7, z.x, z.z, 0, z.r + (z.k || 0) * 1000); if (z.mine) this.area(z.x, z.z, z.r, z.d, z.mine, .5); else for (const p of this.live()) if (Math.hypot(p.x - z.x, (p.z - z.z) * 1.7) < z.r && p.y < 60) this.hurtP(p, z.d, z.x); } }
+    for (const z of S.Z) { z.t += dt / z.T; if (z.t >= 1) { this.fx(7, z.x, z.z, 0, z.r + (z.mine ? 4 : z.k || 0) * 1000); if (z.mine) this.area(z.x, z.z, z.r, z.d, z.mine, .5); else for (const p of this.live()) if (Math.hypot(p.x - z.x, (p.z - z.z) * 1.7) < z.r && p.y < 60) this.hurtP(p, z.d, z.x); } }
     S.Z = S.Z.filter(z => z.t < 1);
     this.stepD(dt); this.director(dt);
   },
@@ -217,6 +228,7 @@ const Sim = {
     if (p.role === 0 || p.role === 2) {
       const third = p.role === 0 && p.combo === 2, rng = ROLES[p.role].rng * (p.role === 0 ? 1 + .2 * k[7] : 1);
       for (const e of S.E) if (this.hitable(e) && (e.x - p.x) * p.f > -30 && (e.x - p.x) * p.f < rng + FOE[e.ty].r * .7 && Math.abs(e.z - p.z) < 48 + FOE[e.ty].r * .3 && p.y < 130) this.hurtE(e, s.dm * (third ? 1.6 : 1), p, s, p.role === 2 ? 1.5 : third ? 1.6 : .6, p.role === 2 && k[6] ? .35 + .3 * k[6] : 0);
+      for (const b of S.B) if ((b.x - p.x) * p.f > -40 && (b.x - p.x) * p.f < rng + 24 && Math.abs(b.z - p.z) < 60 && p.y < 110) { this.smash(b, p.role === 2 ? 2 : 1, p.f); p.fz = .04; }
       if (third && k[6]) S.R.push({ id: uid++, k: 2, x: p.x + p.f * 80, z: p.z, y: 95, vx: p.f * 620, vz: 0, vy: 0, o: p, d: s.dm * (.6 + .4 * k[6]), n: 9, l: .8, h: [] });
     } else {
       const mage = p.role === 1, n = 1 + (mage ? k[8] : k[6]);
@@ -228,10 +240,10 @@ const Sim = {
     if (p.role === 0) this.area(p.x, p.z, 230, s.dm * 2.6 * (1 + .4 * k[8]), p, .4);
     if (p.role === 2) this.area(p.x, p.z, 310 * (1 + .15 * k[8]), s.dm * 1.8 * (1 + .3 * k[8]), p, 1.4);
     if (p.role === 1) { const L = S.E.filter(e => this.hitable(e)); for (let i = 0; i < 4; i++) { const e = L[i % (L.length || 1)]; S.Z.push({ id: uid++, x: e ? e.x + rnd(-30, 30) : p.x + p.f * (180 + i * 90), z: e ? e.z : p.z, r: 120, t: 0, T: .45 + i * .16, d: s.dm * 1.9, mine: p }); } }
-    if (p.role === 3) for (let i = 0; i < 9; i++) S.R.push({ id: uid++, k: 0, x: p.x + p.f * 30, z: p.z, y: 120, vx: p.f * rnd(760, 900), vz: (i - 4) * 48, vy: 0, o: p, d: s.dm * 1.25, n: 3 + k[7], l: 1.1, h: [] });
+    if (p.role === 3) for (let i = 0; i < 9; i++) S.R.push({ id: uid++, k: 8, x: p.x + p.f * 30, z: p.z, y: 120, vx: p.f * rnd(760, 900), vz: (i - 4) * 48, vy: 0, o: p, d: s.dm * 1.25, n: 3 + k[7], l: 1.1, h: [] });
   },
   hitable(e) { return e.st !== 5 && !(e.st === 9 && FOE[e.ty].boss) && !e.gone; },
-  area(x, z, r, d, p, stun) { const s = this.stat(p); for (const e of this.S.E) if (this.hitable(e) && Math.hypot(e.x - x, (e.z - z) * 1.6) < r + FOE[e.ty].r * .6) this.hurtE(e, d, p, s, 1.6, stun, x); },
+  area(x, z, r, d, p, stun) { const s = this.stat(p); for (const b of this.S.B) if (Math.hypot(b.x - x, (b.z - z) * 1.6) < r + 20) this.smash(b, 2, b.x < x ? -1 : 1); for (const e of this.S.E) if (this.hitable(e) && Math.hypot(e.x - x, (e.z - z) * 1.6) < r + FOE[e.ty].r * .6) this.hurtE(e, d, p, s, 1.6, stun, x); },
   hurtE(e, d, p, s, kb = .6, stun = 0, from) {
     const S = this.S, D = FOE[e.ty], cr = Math.random() < s.crit; d *= (cr ? 1.8 : 1) * rnd(.9, 1.1); e.hp -= d; e.hit = .09; p.dmg += Math.min(d, e.hp + d);
     this.fx(cr ? 1 : 0, e.x, e.z, e.y + (D.boss ? 250 : 165), d);
@@ -304,6 +316,7 @@ const Sim = {
     if (e.st === 2) {
       if (brute && e.mv === 1) {
         e.x += e.f * (ty === 13 ? 740 : 640) * dt; for (const p of L) if (!e.hs[p.id] && Math.abs(p.x - e.x) < 105 && Math.abs(p.z - e.z) < 44 && p.y < 80) { e.hs[p.id] = 1; this.hurtP(p, D.dmg, e.x); }
+        for (const b of S.B) if (Math.abs(b.x - e.x) < 110 && Math.abs(b.z - e.z) < 60) this.smash(b, 2, e.f);
         if (e.x < S.cam + 100 || e.x > S.cam + 1180) { e.x = clamp(e.x, S.cam + 100, S.cam + 1180); this.fx(7, e.x, e.z, 60, 80); if (ty === 13 && e.t < .62) { e.f = -e.f; e.hs = {}; e.z = clamp(q.z, 0, ZMAX); } else e.t = 1; }
       }
       if ((ty === 12 || ty === 14) && e.mv === 1) { e.br = (e.br || 0) + dt; if (e.br > .085) { e.br = 0; const ice = ty === 14; this.shoot(e, ice ? 7 : 6, e.x + e.f * (ice ? 150 : 300), e.z, ice ? 130 : 95, e.f * (ice ? 470 : 540), Math.sin(e.t * (ice ? 7 : 9)) * (ice ? 80 : 110), D.dmg * .6); S.R[S.R.length - 1].l = 1.5; } }
@@ -325,10 +338,11 @@ const Sim = {
     for (const r of S.R) {
       r.x += r.vx * dt; r.z += r.vz * dt; r.l -= dt; if (r.x < S.cam - 80 || r.x > S.cam + VW + 80) r.l = 0; if (r.l <= 0) continue;
       if (r.o) {
+        for (const b of S.B) if (!r.h.includes(b.id) && Math.abs(b.x - r.x) < 44 && Math.abs(b.z - r.z) < 34 && r.y < 190) { r.h.push(b.id); this.smash(b, r.k === 0 ? 1 : 2, Math.sign(r.vx) || 1); }
         for (const e of S.E) if (this.hitable(e) && !r.h.includes(e.id) && Math.abs(e.x - r.x) < FOE[e.ty].r + 14 && Math.abs(e.z - r.z) < 34 + FOE[e.ty].r * .35 && r.y < (FOE[e.ty].boss ? 330 : 235)) {
           const p = r.o, s = this.stat(p); r.h.push(e.id);
           if (r.sp) { this.fx(7, r.x, r.z, r.y, r.sp); for (const o of S.E) if (this.hitable(o) && Math.hypot(o.x - r.x, (o.z - r.z) * 1.5) < r.sp + FOE[o.ty].r * .5) { this.hurtE(o, r.d * (o === e ? 1 : .7), p, s, .5, 0, r.x - r.vx); if (p.sk[7]) o.slow = .8 + .7 * p.sk[7]; } }
-          else { this.hurtE(e, r.d, p, s, .4); if (r.k === 0 && p.sk[8]) { e.poi = 4; e.pd = s.dm * .16 * p.sk[8]; e.po = p; } }
+          else { this.hurtE(e, r.d, p, s, .4); if ((r.k === 0 || r.k === 8) && p.sk[8]) { e.poi = 4; e.pd = s.dm * .16 * p.sk[8]; e.po = p; } }
           if (--r.n <= 0) { r.l = 0; break; }
         }
       } else for (const p of this.live()) if (Math.abs(p.x - r.x) < 30 && Math.abs(p.z - r.z) < 24 && Math.abs(p.y - 40) < 85 && p.inv <= 0) { this.hurtP(p, r.d, r.x - r.vx); r.l = 0; break; }

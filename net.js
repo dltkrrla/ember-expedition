@@ -59,7 +59,8 @@ const Net = {
   encode() {
     const S = Sim.S, r = Math.round, b = S.E.find(e => FOE[e.ty].boss && e.st !== 5);
     const s = { n: Math.round(performance.now()), df: Sim.diff, q: ++this.seq, m: S.mode, g: S.stage, e: S.enc, c: +S.cam.toFixed(1), k: S.fight, lv: S.lv, xp: r(S.xp), tm: +S.tm.toFixed(1), sv: Sim.useSave && Sim.save ? 1 : -1, sx: Sim.save ? Sim.save.stage * 10 + Sim.save.enc : -1,
-      P: S.P.map(p => [p.id, p.role, p.rd, r(p.x), r(p.z), r(p.y), p.f, p.st, r(p.t * 100), r(p.hp), r(p.mhp), r(p.mp), p.pkn, p.pend, p.ch, p.sk.join(''), p.gear.flat(), p.away, r(p.resp * 10), p.kills, r(p.dmg), p.hit > 0 ? 1 : 0, p.inv > 0 ? 1 : 0]),
+      P: S.P.map(p => [p.id, p.role, p.rd, r(p.x), r(p.z), r(p.y), p.f, p.st, r(p.t * 100), r(p.hp), r(p.mhp), r(p.mp), p.pkn, p.pend, p.ch, p.sk.join(''), p.gear.flat(), p.away, r(p.resp * 10), p.kills, r(p.dmg), p.hit > 0 ? 1 : 0, p.inv > 0 ? 1 : 0, p.combo]),
+      B: S.B.filter(b => b.x < S.cam + VW + 160).slice(0, 8).map(b => [b.id, b.k, r(b.x), r(b.z), b.hit > 0 ? 1 : 0]),
       E: S.E.map(e => [e.id, e.ty, r(e.x), r(e.z), r(e.y), e.f, e.st, r(Math.min(1, e.t) * 100), r(Math.max(0, e.hp / e.mhp) * 100), e.hit > 0 ? 1 : 0, e.slow > 0 ? 1 : 0, e.mv, e.el]),
       R: S.R.slice(-24).map(q => [q.id, q.k, r(q.x), r(q.z), r(q.y), r(q.vx), r(q.vz)]), D: S.D.map(d => [d.id, d.k, d.r, r(d.x), r(d.z), r(Math.min(3, d.t) * 100), d.pw]),
       Z: S.Z.map(z => [z.id, r(z.x), r(z.z), r(z.r), r(z.t * 100), z.mine ? 1 : 0, z.k || 0]), F: S.F.slice(-12).map(f => f.slice(0, 6)) };
@@ -68,7 +69,8 @@ const Net = {
   decode(s) {
     const A = k => arr(s[k]).filter(Array.isArray), n = (a, i) => num(a[i]);
     return { mode: String(s.m), stage: clamp(num(s.g) | 0, 0, LAST), enc: num(s.e) | 0, cam: num(s.c), fight: num(s.k), lv: num(s.lv, 1), xp: num(s.xp), tm: num(s.tm), diff: clamp(num(s.df) | 0, 0, 2), sv: num(s.sv), sx: num(s.sx),
-      P: A('P').slice(0, 4).map(a => ({ id: String(a[0]), role: clamp(n(a, 1) | 0, -1, 3), rd: n(a, 2), x: n(a, 3), z: n(a, 4), y: n(a, 5), f: n(a, 6) < 0 ? -1 : 1, st: n(a, 7), t: n(a, 8) / 100, hp: n(a, 9), mhp: n(a, 10) || 1, mp: n(a, 11), pkn: n(a, 12), pend: n(a, 13), ch: arr(a[14]).map(v => clamp(num(v) | 0, 0, 8)), sk: [...String(a[15]).padEnd(9, '0').slice(0, 9)].map(v => num(v)), gear: [0, 1, 2].map(i => [clamp(num(arr(a[16])[i * 2]) | 0, 0, 3), num(arr(a[16])[i * 2 + 1])]), away: n(a, 17), resp: n(a, 18) / 10, kills: n(a, 19), dmg: n(a, 20), hit: n(a, 21), inv: n(a, 22) })),
+      P: A('P').slice(0, 4).map(a => ({ id: String(a[0]), role: clamp(n(a, 1) | 0, -1, 3), rd: n(a, 2), x: n(a, 3), z: n(a, 4), y: n(a, 5), f: n(a, 6) < 0 ? -1 : 1, st: n(a, 7), t: n(a, 8) / 100, hp: n(a, 9), mhp: n(a, 10) || 1, mp: n(a, 11), pkn: n(a, 12), pend: n(a, 13), ch: arr(a[14]).map(v => clamp(num(v) | 0, 0, 8)), sk: [...String(a[15]).padEnd(9, '0').slice(0, 9)].map(v => num(v)), gear: [0, 1, 2].map(i => [clamp(num(arr(a[16])[i * 2]) | 0, 0, 3), num(arr(a[16])[i * 2 + 1])]), away: n(a, 17), resp: n(a, 18) / 10, kills: n(a, 19), dmg: n(a, 20), hit: n(a, 21), inv: n(a, 22), combo: clamp(n(a, 23) | 0, 0, 2) })),
+      B: A('B').map(a => ({ id: n(a, 0), k: clamp(n(a, 1) | 0, 0, 3), x: n(a, 2), z: n(a, 3), hit: n(a, 4) })),
       E: A('E').filter(a => FOE[a[1]]).map(a => ({ id: n(a, 0), ty: n(a, 1), x: n(a, 2), z: n(a, 3), y: n(a, 4), f: n(a, 5) < 0 ? -1 : 1, st: n(a, 6), t: n(a, 7) / 100, hp: n(a, 8) / 100, hit: n(a, 9), slow: n(a, 10), mv: n(a, 11), el: n(a, 12) })),
       R: A('R').map(a => ({ id: n(a, 0), k: n(a, 1), x: n(a, 2), z: n(a, 3), y: n(a, 4), vx: n(a, 5), vz: n(a, 6) })), D: A('D').map(a => ({ id: n(a, 0), k: clamp(n(a, 1) | 0, 0, 4), r: clamp(n(a, 2) | 0, 0, 3), x: n(a, 3), z: n(a, 4), t: n(a, 5) / 100, pw: n(a, 6) })),
       Z: A('Z').map(a => ({ id: n(a, 0), x: n(a, 1), z: n(a, 2), r: Math.abs(n(a, 3)), t: n(a, 4) / 100, mine: n(a, 5), k: n(a, 6) })), F: A('F').map(a => a.map(v => num(v))) };

@@ -22,7 +22,7 @@ button.go{background:#b8431f;border-color:#ffb27a;color:#fff6e6;font-size:18px;p
 .pl b{display:flex;justify-content:space-between;font-size:14px;line-height:1.5;white-space:nowrap;overflow:hidden}.pl i{display:block;height:9px;background:#0c0707;border-radius:3px;overflow:hidden}.pl i+i{height:5px;margin-top:3px}.pl u{display:block;height:100%;background:#d23b2e;width:100%}.pl i+i u{background:#4fa3d4}.pl.off{opacity:.45}
 #side{margin-left:auto;display:flex;gap:8px;pointer-events:auto}#side button{background:rgba(22,14,14,.78);padding:6px 12px;white-space:nowrap}
 #lv{position:fixed;top:calc(74px + var(--sat));left:calc(12px + var(--sal));width:min(220px,40vw);font-size:14px;pointer-events:none;text-shadow:0 1px 3px #000}#lv i{display:block;height:5px;background:#0c0707;border-radius:3px;overflow:hidden}#lv u{display:block;height:100%;background:#ffc24a}
-#boss{position:fixed;top:calc(78px + var(--sat));left:50%;transform:translateX(-50%);width:min(48vw,560px);text-align:center;pointer-events:none;font:800 19px Hahmlet,serif;text-shadow:0 2px 4px #000}#boss i{display:block;height:14px;background:#0c0707;border:2px solid #d8ccb2;border-radius:4px;overflow:hidden}#boss u{display:block;height:100%;background:#b3261e}
+#boss{position:fixed;top:calc(78px + var(--sat));left:50%;transform:translateX(-50%);width:min(48vw,560px);text-align:center;pointer-events:none;font:800 19px Hahmlet,serif;text-shadow:0 2px 4px #000}#bossFace{width:64px;height:64px;border-radius:50%;object-fit:cover;object-position:35% 25%;border:2px solid #6a7fbf;display:inline-block;vertical-align:middle;margin:0 8px 6px 0;box-shadow:0 0 14px #39b8ff66}#boss i{display:block;height:14px;background:#0c0707;border:2px solid #d8ccb2;border-radius:4px;overflow:hidden}#boss u{display:block;height:100%;background:#b3261e}
 #say{position:fixed;left:0;right:0;top:27%;text-align:center;pointer-events:none;font:800 clamp(28px,5.5vw,52px)/1.15 Hahmlet,serif;text-shadow:0 3px 0 #120c0d,0 0 18px #000;opacity:0;transition:opacity .3s}#say.on{opacity:1}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--sab));display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(46vw,420px)}#toast p{background:rgba(22,14,14,.9);border:2px solid var(--line);border-radius:8px;padding:5px 14px;font-size:15px;text-align:center}
 #touch{position:fixed;inset:0;pointer-events:none}#stick{position:absolute;left:0;bottom:0;width:46%;height:62%;pointer-events:auto;touch-action:none}
@@ -35,7 +35,7 @@ button.go{background:#b8431f;border-color:#ffb27a;color:#fff6e6;font-size:18px;p
 <div id="join" hidden style="position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:6;padding:14px 22px;border:3px solid #ffc24a;border-radius:10px;background:rgba(18,10,12,.9);color:#fff3d6;text-align:center;font-size:18px;pointer-events:none"><b style="font-size:24px;display:block;white-space:pre-wrap"></b><span></span></div>
 <div id="play" hidden>
  <div id="hud"><div id="pls" style="display:contents"></div><div id="side"><button id="bBag">내 정보</button><button id="bSnd">소리 전부</button><button id="bFull">전체 화면</button></div></div>
- <div id="lv"><span></span><i><u></u></i></div><div id="boss" hidden><span></span><i><u></u></i></div>
+ <div id="lv"><span></span><i><u></u></i></div><div id="boss" hidden><span></span><img id="bossFace" alt="" hidden><i><u></u></i></div>
  <div id="touch" hidden><div id="stick"><div id="base"><div id="knob"></div></div></div><div id="acts"><button class="a" data-b="a">공격</button><button class="j" data-b="j">점프</button><button class="d" data-b="d">구르기</button><button class="s" data-b="s">필살기</button></div></div>
  <div id="toast" aria-live="polite"></div>
 </div>
@@ -65,5 +65,5 @@ input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0
 <section id="bag" class="ov" hidden><div><h2 id="bgT"></h2><div id="bagIn"></div><div class="c"><button id="bClose">닫기</button></div></div></section>
 <section id="inv" class="ov" hidden><div><h2>방 번호 <span id="ivC"></span></h2><p class="mid">친구 패드의 카메라로 찍거나, 링크를 보내세요.</p><div id="ivQ"></div><input id="ivL" readonly aria-label="초대 링크"><div class="c"><button id="ivS" class="go">링크 보내기</button><button id="ivX">닫기</button></div></div></section>
 <section id="end" class="ov" hidden><div><h2 id="edT"></h2><p class="mid" id="edS"></p><div id="endIn"></div></div></section>
-<script src="sim.js?v=23"></script><script src="draw.js?v=23"></script><script src="p2p.js?v=23"></script><script src="net.js?v=23"></script><script src="ui.js?v=23"></script>
+<script src="sim.js?v=24"></script><script src="draw.js?v=24"></script><script src="p2p.js?v=24"></script><script src="net.js?v=24"></script><script src="ui.js?v=24"></script>
 </body></html>

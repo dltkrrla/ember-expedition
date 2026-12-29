@@ -4,7 +4,7 @@ const TAU = Math.PI * 2, OUT = '#120c0d', HERO = ['#d8453a', '#5cc9e4', '#e39a3e
 // 영웅과 도살자 0~7: 대기 2, 걷기 4, 점프, 구르기 / 8~15: 준비, 휘두름, 타격, 회수, 필살기 2, 피격, 쓰러짐
 // 적 0~7: 대기, 걷기 3, 준비, 타격, 피격, 쓰러짐
 const META = {
-  n15: [[0, 0, 591, 665, 296, .5]], n16: [[0, 0, 591, 665, 296, .5]],
+  n15: [[0, 0, 591, 665, 296, .5]], n16: [[0, 0, 591, 665, 296, .5]], n17: [[0, 0, 591, 591, 296, .6]], n18: [[0, 0, 591, 591, 296, .6]],
   h0: [[0,0,285,253,120,1],[289,0,277,264,120,1],[570,0,264,260,100,1],[838,0,273,259,106,1],[1115,0,285,253,122,1],[0,268,281,253,90,1],[285,268,257,208,109,1],[546,268,149,159,74,1],[699,268,229,337,130,1],[932,268,337,243,108,1],[0,609,355,227,115,1],[359,609,306,206,152,1],[669,609,272,243,184,1],[945,609,314,244,124,1],[1263,609,207,258,101,1],[0,871,310,78,155,1]],
   h1: [[0,0,187,319,86,1],[191,0,200,319,85,1],[395,0,209,319,97,1],[608,0,163,318,73,1],[775,0,205,318,99,1],[984,0,164,320,60,1],[1152,0,282,322,129,1],[0,326,204,213,102,1],[208,326,248,307,114,1.12],[460,326,276,245,94,1.12],[740,326,386,242,110,1.12],[1130,326,252,239,121,1.12],[0,637,266,231,99,1.12],[270,637,252,336,102,1.12],[526,637,206,234,86,1.12],[736,637,324,64,162,1.12]],
   h2: [[0,0,256,260,92,1],[260,0,255,261,98,1],[519,0,262,258,103,1],[785,0,240,258,96,1],[1029,0,250,255,108,1],[0,265,242,252,94,1],[246,265,206,298,92,1],[456,265,191,192,96,1],[651,265,264,283,144,1.08],[919,265,227,335,100,1.08],[1150,265,302,208,147,1.08],[0,604,284,216,94,1.08],[288,604,189,319,106,1.08],[481,604,248,208,120,1.08],[733,604,254,218,107,1.08],[991,604,291,94,146,1.08]],
@@ -30,7 +30,7 @@ const META = {
   pr: [[0,0,165,209,82,1],[169,0,282,152,141,1],[455,0,214,204,107,1],[673,0,267,181,134,1],[944,0,153,234,76,1],[1101,0,259,208,130,1],[0,238,216,229,108,1],[220,238,255,158,128,1]],
   fg: [[0,0,307,263,154,1],[311,0,296,239,148,1],[611,0,298,219,149,1],[913,0,304,235,152,1],[0,267,306,268,153,1],[310,267,299,291,150,1],[613,267,180,304,90,1],[797,267,304,291,152,1]]
 };
-const SIZE = { h0: .8, h1: .7, h2: .66, h3: .68, r0: .8, r1: .7, r2: .66, r3: .68, pr: .62, fg: 1.25, e0: .66, e1: .66, e2: .65, e3: .86, e4: .66, e5: .7, e6: .72, e7: .84, b10: 1, b11: 1.08, b13: 1.16, b14: 1.12, b12: 1.4, n15: 1, n16: 1 };
+const SIZE = { h0: .8, h1: .7, h2: .66, h3: .68, r0: .8, r1: .7, r2: .66, r3: .68, pr: .62, fg: 1.25, e0: .66, e1: .66, e2: .65, e3: .86, e4: .66, e5: .7, e6: .72, e7: .84, b10: 1, b11: 1.08, b13: 1.16, b14: 1.12, b12: 1.4, n15: 1, n16: 1, n17: 1, n18: 1 };
 const TOP = { 1: 192, 3: 262, 5: 236, 6: 240, 7: 188 };
 const ART = {}, FILES = [...Object.keys(META), 'fx', 'fx2', 'fx3', 'fx4', 'cut', 'street', 'floor', 'sky', 'face', 'street1', 'floor1', 'sky1', 'street2', 'floor2', 'street3', 'floor3', 'sky3', 'street4', 'floor4', 'street5', 'floor5', 'sky5', 'street6', 'floor6', 'sky6', 'street7', 'floor7', 'sky7']; let artN = 0, artErr = 0;
 for (const k of FILES) { const i = new Image(); i.onload = () => artN++; i.onerror = () => { if (i.dataset.r) artErr++; else { i.dataset.r = 1; setTimeout(() => { i.src = `art/${k}.webp?r=1`; }, 800); } }; i.src = `art/${k}.webp?v=9`; ART[k] = i; }
@@ -46,9 +46,9 @@ function glow(c, x, y, r, col, a = 1) {
 function white(k) { if (!whites[k]) { const i = ART[k], g = mk(i.width >> 1, i.height >> 1), c = g.getContext('2d'); c.drawImage(i, 0, 0, g.width, g.height); c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#fff2dc'; c.fillRect(0, 0, g.width, g.height); whites[k] = g; } return whites[k]; }
 const darks = {}; // 드리우는 그림자용: 4분의 1 크기 검은 그림이라 부드럽고 가벼움
 function dark(k) { if (!darks[k]) { const i = ART[k], g = mk(i.width >> 2, i.height >> 2), c = g.getContext('2d'); c.drawImage(i, 0, 0, g.width, g.height); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#060206'; c.fillRect(0, 0, g.width, g.height); darks[k] = g; } return darks[k]; }
-const TINT = [null, ['#3f8f55', .42], ['#8a4a22', .38], ['#4f8fd8', .5], ['#a01c2c', .46], ['#5a6a8a', .4], ['#a0203a', .45], ['#c25a1c', .45]], tints = {};
+const TINT = [null, ['#3f8f55', .42], ['#8a4a22', .38], ['#4f8fd8', .5], ['#a01c2c', .46], ['#5a6a8a', .4], ['#a0203a', .45], ['#c25a1c', .45], ['#5a7ab0', .35]], tints = {};
 // 새 보스: 그림 한 장을 몸체로 쓰고, 숨쉬듯 흔들리고 공격할 때 앞으로 기울어집니다
-const NEWK = { 15: 'n15', 16: 'n16' };
+const NEWK = { 15: 'n15', 16: 'n16', 17: 'n17', 18: 'n18' };
 function newBoss(c, e, k, x, y, big, time) {
   const atk = e.st === 2 ? Math.sin(Math.min(1, e.t / Math.max(e.T || 1, .01)) * Math.PI) : 0, bob = Math.sin(time * 3 + e.id) * 3;
   sprite(c, k, 0, x - e.f * atk * 40, y + bob, e.f, big, { rot: e.f * atk * .06, alpha: 1 });
@@ -120,10 +120,11 @@ const SCENE = [
   { e: 800, lit: '#9fc4ff', lamps: [[300, 420, 150], [1100, 420, 150], [1700, 430, 150]], fl: .2, rf: .3, mist: '#3a4f6a', fg: [5, 0, 5, 7], mote: ['#cfe4ff', '#8fb4ff'], snow: 1 },
   { e: 800, lit: '#ff3a4a', lamps: [[240, 560, 170], [1000, 560, 170], [1700, 560, 170]], fl: .15, rf: .3, mist: '#6a1426', fg: [6, 4, 6, 7], mote: ['#ff5a6a', '#ffb0b8'] },
   { e: 800, lit: '#ff7a1c', lamps: [[90, 640, 230], [868, 560, 190], [1450, 620, 230], [1990, 570, 160]], fl: .06, rf: .4, mist: '#8a3010', fg: [6, 4, 0, 7], mote: ['#ff8a3c', '#ffd27a'] },
+  { e: 800, lit: '#bfe2ff', lamps: [[200, 620, 170], [900, 600, 170], [1600, 620, 170]], fl: .15, rf: .35, mist: '#9fb6d8', fg: [5, 0, 5, 7], mote: ['#e6f4ff', '#9fc8ff'] },
 ];
 let BG = null, SC = 1;
 function bake(st, H, fl) {
-  const N = SCENE[st], q = ['', '1', '2', '3', '4', '5', '6', '7'][st], ST = 640 / N.e, SW = 2048 * ST, street = ART['street' + q], floor = ART['floor' + q], sky = ART['sky' + q], sc = SC, w = Math.round(SW * sc), h = Math.round(H * sc), A = mk(w, h), B = mk(w, h); let c = A.getContext('2d'); c.scale(sc, sc); c.imageSmoothingQuality = 'high';
+  const N = SCENE[st], q = ['', '1', '2', '3', '4', '5', '6', '7', '5'][st], ST = 640 / N.e, SW = 2048 * ST, street = ART['street' + q], floor = ART['floor' + q], sky = ART['sky' + q], sc = SC, w = Math.round(SW * sc), h = Math.round(H * sc), A = mk(w, h), B = mk(w, h); let c = A.getContext('2d'); c.scale(sc, sc); c.imageSmoothingQuality = 'high';
   c.drawImage(floor, 0, fl, SW, Math.max(H - fl, 346)); c.drawImage(street, 0, fl - 640, SW, street.height * ST); if (!sky && fl > 640) { c.fillStyle = '#0c0709'; c.fillRect(0, 0, SW, fl - 640); }
   c.globalCompositeOperation = 'source-atop'; const dk = c.createLinearGradient(0, fl - 640, 0, fl); dk.addColorStop(0, 'rgba(14,5,18,.12)'); dk.addColorStop(1, 'rgba(14,5,18,.46)'); c.fillStyle = dk; c.fillRect(0, 0, SW, fl); if (N.fl) { c.fillStyle = `rgba(10,8,20,${N.fl})`; c.fillRect(0, fl, SW, H - fl); } const g = c.createLinearGradient(0, fl, 0, fl + 60); g.addColorStop(0, 'rgba(12,6,10,.55)'); g.addColorStop(1, 'rgba(12,6,10,0)'); c.fillStyle = g; c.fillRect(0, fl, SW, 60);
   c.globalCompositeOperation = 'source-over'; for (const [x, y, r] of N.lamps) glow(c, x * ST, fl - (N.e - y) * ST, r, N.lit, .2);

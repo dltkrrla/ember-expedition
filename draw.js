@@ -32,7 +32,7 @@ const META = {
 };
 const SIZE = { h0: .8, h1: .7, h2: .66, h3: .68, r0: .8, r1: .7, r2: .66, r3: .68, pr: .62, fg: 1.25, e0: .66, e1: .66, e2: .65, e3: .86, e4: .66, e5: .7, e6: .72, e7: .84, b10: 1, b11: 1.08, b13: 1.16, b14: 1.12, b12: 1.4, n15: 1, n16: 1, n17: 1, n18: 1 };
 const TOP = { 1: 192, 3: 262, 5: 236, 6: 240, 7: 188 };
-const ART = {}, FILES = [...Object.keys(META), 'fx', 'fx2', 'fx3', 'fx4', 'cut', 'street', 'floor', 'sky', 'face', 'street1', 'floor1', 'sky1', 'street2', 'floor2', 'street3', 'floor3', 'sky3', 'street4', 'floor4', 'street5', 'floor5', 'sky5', 'street6', 'floor6', 'sky6', 'street7', 'floor7', 'sky7']; let artN = 0, artErr = 0;
+const ART = {}, FILES = [...Object.keys(META), 'fx', 'fx2', 'fx3', 'fx4', 'cut', 'street', 'floor', 'sky', 'face', 'street1', 'floor1', 'sky1', 'street2', 'floor2', 'street3', 'floor3', 'sky3', 'street4', 'floor4', 'street5', 'floor5', 'sky5', 'street6', 'floor6', 'sky6', 'street7', 'floor7', 'sky7', 'street9', 'floor9', 'sky9']; let artN = 0, artErr = 0;
 for (const k of FILES) { const i = new Image(); i.onload = () => artN++; i.onerror = () => { if (i.dataset.r) artErr++; else { i.dataset.r = 1; setTimeout(() => { i.src = `art/${k}.webp?r=1`; }, 800); } }; i.src = `art/${k}.webp?v=9`; ART[k] = i; }
 let warm = 0; // 처음 맞는 순간 버벅이지 않도록 번쩍임 그림까지 미리 준비
 const artReady = () => { if (artN < FILES.length) return false; if (warm < 2) { warm = 2; const t = mk(8, 8).getContext('2d'); for (const k of Object.keys(META)) { if (k !== 'fg') { t.drawImage(white(k), 0, 0, 8, 8); t.drawImage(dark(k), 0, 0, 8, 8); } t.drawImage(ART[k], 0, 0, 8, 8); } for (const k of ['fx', 'fx2', 'fx3', 'fx4', 'cut']) t.drawImage(ART[k], 0, 0, 8, 8); } return true; };
@@ -124,7 +124,7 @@ const SCENE = [
 ];
 let BG = null, SC = 1;
 function bake(st, H, fl) {
-  const N = SCENE[st], q = ['', '1', '2', '3', '4', '5', '6', '7', '5'][st], ST = 640 / N.e, SW = 2048 * ST, street = ART['street' + q], floor = ART['floor' + q], sky = ART['sky' + q], sc = SC, w = Math.round(SW * sc), h = Math.round(H * sc), A = mk(w, h), B = mk(w, h); let c = A.getContext('2d'); c.scale(sc, sc); c.imageSmoothingQuality = 'high';
+  const N = SCENE[st], q = ['', '1', '2', '3', '4', '5', '6', '7', '9'][st], ST = 640 / N.e, SW = 2048 * ST, street = ART['street' + q], floor = ART['floor' + q], sky = ART['sky' + q], sc = SC, w = Math.round(SW * sc), h = Math.round(H * sc), A = mk(w, h), B = mk(w, h); let c = A.getContext('2d'); c.scale(sc, sc); c.imageSmoothingQuality = 'high';
   c.drawImage(floor, 0, fl, SW, Math.max(H - fl, 346)); c.drawImage(street, 0, fl - 640, SW, street.height * ST); if (!sky && fl > 640) { c.fillStyle = '#0c0709'; c.fillRect(0, 0, SW, fl - 640); }
   c.globalCompositeOperation = 'source-atop'; const dk = c.createLinearGradient(0, fl - 640, 0, fl); dk.addColorStop(0, 'rgba(14,5,18,.12)'); dk.addColorStop(1, 'rgba(14,5,18,.46)'); c.fillStyle = dk; c.fillRect(0, 0, SW, fl); if (N.fl) { c.fillStyle = `rgba(10,8,20,${N.fl})`; c.fillRect(0, fl, SW, H - fl); } const g = c.createLinearGradient(0, fl, 0, fl + 60); g.addColorStop(0, 'rgba(12,6,10,.55)'); g.addColorStop(1, 'rgba(12,6,10,0)'); c.fillStyle = g; c.fillRect(0, fl, SW, 60);
   c.globalCompositeOperation = 'source-over'; for (const [x, y, r] of N.lamps) glow(c, x * ST, fl - (N.e - y) * ST, r, N.lit, .2);

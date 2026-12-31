@@ -14,7 +14,7 @@ button:focus-visible{outline:3px solid #fff3d6;outline-offset:2px}button:disable
 button.go{background:#b8431f;border-color:#ffb27a;color:#fff6e6;font-size:18px;padding:10px 28px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><style>@keyframes victory{from{opacity:0}to{opacity:1}}#end:not([hidden]){animation:victory .85s ease-out}</style></head><body>
 <style>
 #game{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
 #hud{position:fixed;top:calc(8px + var(--sat));left:calc(12px + var(--sal));right:calc(12px + var(--sar));display:flex;gap:8px;align-items:flex-start;pointer-events:none}
@@ -65,5 +65,5 @@ input{font:600 16px "IBM Plex Sans KR",sans-serif;color:var(--ink);background:#0
 <section id="bag" class="ov" hidden><div><h2 id="bgT"></h2><div id="bagIn"></div><div class="c"><button id="bClose">닫기</button></div></div></section>
 <section id="inv" class="ov" hidden><div><h2>방 번호 <span id="ivC"></span></h2><p class="mid">친구 패드의 카메라로 찍거나, 링크를 보내세요.</p><div id="ivQ"></div><input id="ivL" readonly aria-label="초대 링크"><div class="c"><button id="ivS" class="go">링크 보내기</button><button id="ivX">닫기</button></div></div></section>
 <section id="end" class="ov" hidden><div><h2 id="edT"></h2><p class="mid" id="edS"></p><div id="endIn"></div></div></section>
-<script src="sim.js?v=29"></script><script src="draw.js?v=28"></script><script src="p2p.js?v=28"></script><script src="net.js?v=28"></script><script src="ui.js?v=28"></script>
+<script src="sim.js?v=30"></script><script src="draw.js?v=30"></script><script src="p2p.js?v=30"></script><script src="net.js?v=30"></script><script src="ui.js?v=30"></script>
 </body></html>

@@ -32,6 +32,11 @@ const META = {
 };
 const SIZE = { h0: .8, h1: .7, h2: .66, h3: .68, r0: .8, r1: .7, r2: .66, r3: .68, pr: .62, fg: 1.25, e0: .66, e1: .66, e2: .65, e3: .86, e4: .66, e5: .7, e6: .72, e7: .84, b10: 1, b11: 1.08, b13: 1.16, b14: 1.12, b12: 1.4, n15: 1, n16: 1, n17: 1, n18: 1 };
 const TOP = { 1: 192, 3: 262, 5: 236, 6: 240, 7: 188 };
+for(const id of [15,16,17,18]){
+ const k='pose'+id;
+ META[k]=Array.from({length:8},(_,i)=>[512*i,0,512,480,256,.82]);
+ SIZE[k]=1;
+}
 const ART = {}, FILES = [...Object.keys(META), 'fx', 'fx2', 'fx3', 'fx4', 'cut', 'street', 'floor', 'sky', 'face', 'street1', 'floor1', 'sky1', 'street2', 'floor2', 'street3', 'floor3', 'sky3', 'street4', 'floor4', 'street5', 'floor5', 'sky5', 'street6', 'floor6', 'sky6', 'street7', 'floor7', 'sky7', 'street9', 'floor9', 'sky9']; let artN = 0, artErr = 0;
 for (const k of FILES) { const i = new Image(); i.onload = () => artN++; i.onerror = () => { if (i.dataset.r) artErr++; else { i.dataset.r = 1; setTimeout(() => { i.src = `art/${k}.webp?r=1`; }, 800); } }; i.src = `art/${k}.webp?v=9`; ART[k] = i; }
 let warm = 0; // 처음 맞는 순간 버벅이지 않도록 번쩍임 그림까지 미리 준비
@@ -47,13 +52,38 @@ function white(k) { if (!whites[k]) { const i = ART[k], g = mk(i.width >> 1, i.h
 const darks = {}; // 드리우는 그림자용: 4분의 1 크기 검은 그림이라 부드럽고 가벼움
 function dark(k) { if (!darks[k]) { const i = ART[k], g = mk(i.width >> 2, i.height >> 2), c = g.getContext('2d'); c.drawImage(i, 0, 0, g.width, g.height); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#060206'; c.fillRect(0, 0, g.width, g.height); darks[k] = g; } return darks[k]; }
 const TINT = [null, ['#3f8f55', .42], ['#8a4a22', .38], ['#4f8fd8', .5], ['#a01c2c', .46], ['#5a6a8a', .4], ['#a0203a', .45], ['#c25a1c', .45], ['#5a7ab0', .35]], tints = {};
-// 새 보스: 그림 한 장을 몸체로 쓰고, 숨쉬듯 흔들리고 공격할 때 앞으로 기울어집니다
-const NEWK = { 15: 'n15', 16: 'n16', 17: 'n17', 18: 'n18' };
-function newBoss(c, e, k, x, y, big, time) {
-  const atk = e.st === 2 ? Math.sin(Math.min(1, e.t / Math.max(e.T || 1, .01)) * Math.PI) : 0, bob = Math.sin(time * 3 + e.id) * 3;
-  sprite(c, k, 0, x - e.f * atk * 40, y + bob, e.f, big, { rot: e.f * atk * .06, alpha: 1 });
+const NEWK = {15:'pose15',16:'pose16',17:'pose17',18:'pose18'};
+function newBoss(c,e,k,x,y,big,time) {
+  const t=clamp(e.t,0,1), f=e.f, phase=time*3+e.id;
+  const mage=e.ty===15||e.ty===18, teleport=mage&&e.mv===3;
+  const color=['#62dcff','#fa2335','#ffdc91','#817eff'][e.ty-15];
+  const smooth=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
+  let frame=0, dx=0, dy=0, alpha=1, sy=1, power=0;
+  switch(e.st) {
+    case 9: alpha=smooth(t*2); dy=-35*(1-smooth(t)); power=Math.sin(t*Math.PI); break;
+    case 8:
+      frame=t<.22?0:1; dx=-15*smooth(t); sy=1-.04*Math.sin(t*Math.PI);
+      power=t; if(teleport)alpha=1-.95*smooth(t);
+      break;
+    case 2: {
+      const rush=!mage&&e.mv===1;
+      frame=t<(rush?.84:.46)?2:t<.92?3:0;
+      dx=(rush?12:25)*(1-smooth(t)); power=1-smooth(t*1.6);
+      if(teleport){frame=0;dx=0;alpha=.05+.95*smooth(t*1.5)}
+      break;
+    }
+    case 5:
+      frame=t<.2?4:t<.38?5:t<.52?6:7;
+      dx=-22*smooth(t*3); alpha=1-smooth((t-.66)/.34);
+      power=Math.sin(Math.PI*t); break;
+    default:
+      if(mage)dy=-10-6*Math.sin(phase);
+      else if(e.st===1)dy=-5*Math.abs(Math.sin(phase*2));
+      sy=1+.009*Math.sin(phase);
+  }
+  if(!CAST&&!REFL&&power)glow(c,x,y-(e.st===5?55:130),175,color,.47*power*alpha);
+  sprite(c,k,frame,x+dx*f,y+dy,-f,big,{alpha,sy,flash:e.hit&&e.st!==5});
 }
-// 새 보스는 기존 보스 그림을 색만 바꿔 씁니다(해골왕: 뼈빛 푸른 안개, 피의 대사제: 짙은 핏빛)
 const BOSS_TINT = { 15: ['#8fa6e8', .5], 16: ['#7a0a18', .95] }, bossTints = {};
 function bossTint(k, ty) {
   const t = BOSS_TINT[ty]; if (!t) return ART[k];
@@ -106,7 +136,12 @@ function unit(c, k, x, y, f, st, t, w, o = {}) {
     if (st === 9) { a.alpha = t; dx = (1 - t) * -30 * f; }
   }
   if (k === 'e5' && st !== 5) dy -= 22 + Math.sin(w * 3) * 9;
-  if (!META[k]) return; sprite(c, k, i, x + dx, y + dy, f, z, a);
+  if(k.startsWith('b') && st===5){
+ const u=clamp((t-.56)/.44,0,1);
+ a.alpha=1-u*u*(3-2*u);
+ dx-=f*16*Math.sin(Math.min(1,t/.35)*Math.PI/2);
+}
+if (!META[k]) return; sprite(c, k, i, x + dx, y + dy, f, z, a);
 }
 
 // ---------- 배경 ----------

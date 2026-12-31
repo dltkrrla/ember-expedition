@@ -207,7 +207,7 @@ function pickUI(V) {
 }
 function bagUI() { const p = pOf(me[0]); show($('bag'), UI.bag && !!p?.rd); if (!UI.bag || !p?.rd) return; txt($('bgT'), ROLES[p.role].n); const row = (a, b) => `<div><b>${a}</b><span>${b}</span></div>`; const h = p.gear.map((g, i) => row(['무기', '갑옷', '부적'][i], g[1] ? `${itemName(p.role, i, g[0])}, ${itemStat(i, g[1])}` : '아직 없음')).join('') + p.sk.map((v, i) => v ? row(`${skillInfo(p.role, i)[0]} ${v}단계`, skillInfo(p.role, i)[1]) : '').join(''); if (h !== UI.bh) { UI.bh = h; $('bagIn').innerHTML = h; } }
 function endUI(V) {
-  const v = V.mode === 'clear' || V.mode === 'win'; show($('end'), v); if (!v) return; txt($('edT'), V.mode === 'win' ? '흑룡을 쓰러뜨렸다' : `${STAGES[V.stage].n} 돌파`); txt($('edS'), V.mode === 'win' ? `원정 완료, 최종 레벨 ${V.lv}. ${Math.ceil(V.tm)}초 뒤 처음 화면으로` : `${Math.ceil(V.tm)}초 뒤 ${STAGES[Math.min(LAST, V.stage + 1)].n}(으)로 이동`);
+  const v = V.mode === 'clear' || V.mode === 'win'; show($('end'), v); if (!v) return; txt($('edT'), V.mode === 'win' ? '폭풍 마녀 세라를 쓰러뜨렸다' : `${STAGES[V.stage].n} 돌파`); txt($('edS'), V.mode === 'win' ? `원정 완료, 최종 레벨 ${V.lv}. ${Math.ceil(V.tm)}초 뒤 처음 화면으로` : `${Math.ceil(V.tm)}초 뒤 ${STAGES[Math.min(LAST, V.stage + 1)].n}(으)로 이동`);
   const h = V.P.filter(p => p.rd && p.role >= 0).map(p => `<div><b>${ROLES[p.role].n}</b><span>처치 ${Math.round(p.kills)}, 피해 ${Math.round(p.dmg).toLocaleString('ko-KR')}</span></div>`).join(''); if (h !== UI.eh) { UI.eh = h; $('endIn').innerHTML = h; }
 }
 
